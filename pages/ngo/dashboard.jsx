@@ -2,6 +2,7 @@ import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import CampaignModal from "@/components/CampaignModal";
+import CampaignProofModal from "@/components/CampaignProofModal";
 import DashboardSidebar, { NGO_MENU } from "@/components/DashboardSidebar";
 import NotificationBell from "@/components/NotificationBell";
 import { AssignPayoutModal, assignable, openRequests, payoutTotals } from "@/components/PayoutEditor";
@@ -117,6 +118,7 @@ export default function NgoDashboard({ adminNgoId = null }) {
   const [assignRec, setAssignRec] = useState(null);
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [editCampaign, setEditCampaign] = useState(null);
+  const [proofCampaign, setProofCampaign] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -311,6 +313,15 @@ export default function NgoDashboard({ adminNgoId = null }) {
         onSaved={loadCampaigns}
       />
 
+      <CampaignProofModal
+        open={!!proofCampaign}
+        campaign={proofCampaign}
+        ngo={ngo}
+        readOnly={readOnly}
+        onClose={() => setProofCampaign(null)}
+        onPublished={reloadAll}
+      />
+
       <div className="min-h-screen bg-zinc-50 md:flex">
         <DashboardSidebar
           role="ngo"
@@ -437,6 +448,7 @@ export default function NgoDashboard({ adminNgoId = null }) {
                   setEditCampaign(c);
                   setCampaignOpen(true);
                 }}
+                onProof={(c) => setProofCampaign(c)}
                 reload={loadCampaigns}
               />
             )}
@@ -1067,7 +1079,7 @@ const CAMPAIGN_BADGE = {
   closed: ["Closed", "bg-zinc-200 text-zinc-700"],
 };
 
-function CampaignsView({ campaigns, fundedIds = new Set(), onNew, onEdit, reload, readOnly }) {
+function CampaignsView({ campaigns, fundedIds = new Set(), onNew, onEdit, onProof, reload, readOnly }) {
   const paged = usePaged(campaigns);
   const [closingId, setClosingId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -1142,6 +1154,11 @@ function CampaignsView({ campaigns, fundedIds = new Set(), onNew, onEdit, reload
                   {c.description && (
                     <p className="mt-2 text-sm text-zinc-600 line-clamp-2">{c.description}</p>
                   )}
+                  {c.proof_published_at && (
+                    <p className="mt-2 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                      ✅ Spending proof published {fmtDate(c.proof_published_at)}
+                    </p>
+                  )}
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-100">
                     <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
                   </div>
@@ -1153,6 +1170,14 @@ function CampaignsView({ campaigns, fundedIds = new Set(), onNew, onEdit, reload
                         of {money(c.goal)} · {c.donor_count} donor{c.donor_count === 1 ? "" : "s"}
                       </span>
                     </p>
+                    {c.status !== "active" && fundedIds.has(c.id) && (readOnly ? c.proof_published_at : true) && (
+                      <button
+                        onClick={() => onProof(c)}
+                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                      >
+                        {c.proof_published_at ? "📄 View proof" : "📎 Upload spending proof"}
+                      </button>
+                    )}
                     {!readOnly && (
                       <div className="flex items-center gap-3">
                         <button

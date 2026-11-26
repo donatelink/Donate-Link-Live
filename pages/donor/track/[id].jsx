@@ -102,6 +102,7 @@ export default function TrackDonation() {
   const [beneficiaryRequest, setBeneficiaryRequest] = useState(null);
   const [beneficiaryUpdates, setBeneficiaryUpdates] = useState([]);
   const [payouts, setPayouts] = useState([]);
+  const [campaignProofs, setCampaignProofs] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -111,13 +112,14 @@ export default function TrackDonation() {
       setLoading(true);
       const { data: don } = await supabase
         .from("donations")
-        .select("*, campaign:campaigns(title)")
+        .select("*, campaign:campaigns(title, raised, proof_published_at, proof_note)")
         .eq("id", id)
         .maybeSingle();
       let ups = [];
       let benReq = null;
       let benUps = [];
       let pays = [];
+      let cProofs = [];
       if (don) {
         const promises = [
           supabase
@@ -146,6 +148,14 @@ export default function TrackDonation() {
           );
         }
         const results = await Promise.all(promises);
+        if (don.campaign?.proof_published_at) {
+          const { data: cp } = await supabase
+            .from("campaign_proofs")
+            .select("*")
+            .eq("campaign_id", don.campaign_id)
+            .order("created_at", { ascending: true });
+          cProofs = cp || [];
+        }
         ups = results[0].data || [];
         pays = results[1].data || [];
         if (don.beneficiary_request_id) {
@@ -159,6 +169,7 @@ export default function TrackDonation() {
         setBeneficiaryRequest(benReq);
         setBeneficiaryUpdates(benUps);
         setPayouts(pays);
+        setCampaignProofs(cProofs);
         setLoading(false);
       }
     })();
@@ -317,6 +328,10 @@ export default function TrackDonation() {
 
               {payouts.length > 0 && <PeopleHelped donation={donation} payouts={payouts} />}
 
+              {donation.campaign?.proof_published_at && (
+                <CampaignProof campaign={donation.campaign} proofs={campaignProofs} />
+              )}
+
               <div className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6">
                 <h2 className="text-base font-semibold text-zinc-900">Lifecycle & Proof</h2>
                 <p className="text-xs text-zinc-500">
@@ -436,5 +451,51 @@ export default function TrackDonation() {
         </main>
       </div>
     </>
+  );
+}
+
+// Receipts the NGO published for the whole campaign this donation was part of.
+function CampaignProof({ campaign, proofs }) {
+  const money = (n) => `$${Number(n || 0).toFixed(2)}`;
+  const spent = proofs.reduce((sum, p) => sum + Number(p.amount_spent), 0);
+  const raised = Number(campaign.raised);
+  const pct = raised > 0 ? Math.min(100, (spent / raised) * 100) : 0;
+  return (
+    <div id="campaign-proof" className="mt-4 scroll-mt-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6">
+      <h2 className="text-base font-semibold text-zinc-900">📄 Campaign spending proof</h2>
+      <p className="text-xs text-zinc-500">
+        How the money raised by &ldquo;{campaign.title}&rdquo; was spent · published{" "}
+        {new Date(campaign.proof_published_at).toLocaleDateString()}
+      </p>
+      {campaign.proof_note && <p className="mt-3 text-sm italic text-zinc-700">&ldquo;{campaign.proof_note}&rdquo;</p>}
+      <div className="mt-4 text-sm">
+        Spent <span className="font-bold text-emerald-600">{money(spent)}</span>
+        <span className="text-zinc-500"> of {money(raised)} raised</span>
+      </div>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100">
+        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+      </div>
+      <ul className="mt-4 divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+        {proofs.map((p) => (
+          <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+            <div className="min-w-0">
+              <p className="font-medium text-zinc-900">{p.description}</p>
+              <p className="text-xs text-zinc-500">
+                {[p.vendor, p.spent_on && new Date(p.spent_on).toLocaleDateString()].filter(Boolean).join(" · ")}
+              </p>
+              <a
+                href={p.file_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-emerald-700 underline hover:text-emerald-800"
+              >
+                📎 View receipt
+              </a>
+            </div>
+            <p className="shrink-0 font-semibold text-zinc-900">{money(p.amount_spent)}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

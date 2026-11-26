@@ -68,7 +68,7 @@ export default function DonorDashboard() {
         supabase.from("ngos").select("*").eq("status", "approved").order("org_name"),
         supabase
           .from("donations")
-          .select("*")
+          .select("*, campaign:campaigns(proof_published_at)")
           .eq("donor_id", session.user.id)
           .order("created_at", { ascending: false }),
         supabase.from("ngo_ratings").select("*"),
@@ -107,7 +107,7 @@ export default function DonorDashboard() {
     if (!session) return;
     const { data } = await supabase
       .from("donations")
-      .select("*")
+      .select("*, campaign:campaigns(proof_published_at)")
       .eq("donor_id", session.user.id)
       .order("created_at", { ascending: false });
     setDonations(data || []);
@@ -381,6 +381,14 @@ export default function DonorDashboard() {
                               >
                                 Track →
                               </Link>
+                              {d.campaign?.proof_published_at && (
+                                <Link
+                                  href={`/donor/track/${d.id}#campaign-proof`}
+                                  className="mt-1 ml-3 inline-block text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+                                >
+                                  📄 Proof
+                                </Link>
+                              )}
                             </div>
                           </div>
                           <div className="mt-3">
@@ -414,6 +422,14 @@ export default function DonorDashboard() {
                               </td>
                               <td className="px-5 py-4 text-zinc-500">{fmtDate(d.created_at)}</td>
                               <td className="px-5 py-4 text-right">
+                                {d.campaign?.proof_published_at && (
+                                <Link
+                                  href={`/donor/track/${d.id}#campaign-proof`}
+                                  className="mr-4 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                                >
+                                  📄 Proof
+                                </Link>
+                              )}
                                 <Link
                                   href={`/donor/track/${d.id}`}
                                   className="text-sm font-semibold text-emerald-600 hover:text-emerald-700"
