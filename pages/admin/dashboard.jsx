@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import StageAdvanceModal from "@/components/StageAdvanceModal";
 import DashboardSidebar, { ADMIN_MENU } from "@/components/DashboardSidebar";
 import supabase from "@/utils/supabase";
+import useRequireAdmin from "@/hooks/useRequireAdmin";
 
 const STAGE_LABEL = { 1: "Pending", 2: "Confirmed", 3: "Allocated", 4: "Transferred", 5: "Completed" };
 
@@ -45,7 +46,15 @@ function fmtDate(iso) {
   return new Date(iso).toLocaleDateString();
 }
 
+// Only a signed-in admin gets past this wrapper; everyone else is redirected
+// before any admin data is requested.
 export default function AdminDashboard() {
+  const isAdmin = useRequireAdmin();
+  if (!isAdmin) return null;
+  return <AdminDashboardContent />;
+}
+
+function AdminDashboardContent() {
   const router = useRouter();
   // The open tab lives in the URL (?view=ngos), so a refresh reopens the same tab.
   const view = MENU.some((m) => m.id === router.query.view) ? router.query.view : "overview";

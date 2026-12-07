@@ -1,8 +1,11 @@
 import Head from "next/head";
 import DashboardSidebar from "@/components/DashboardSidebar";
 import UserSettingsForm from "@/components/UserSettingsForm";
+import useRequireAdmin from "@/hooks/useRequireAdmin";
 
 export default function AdminSettings() {
+  const isAdmin = useRequireAdmin();
+  if (!isAdmin) return null;
   return (
     <>
       <Head>

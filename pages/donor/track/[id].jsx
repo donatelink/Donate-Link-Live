@@ -405,7 +405,7 @@ export default function TrackDonation() {
                               )}
                             </div>
                           )}
-                          {update && (update.note || update.proof_url) && (
+                          {update && (update.note || update.proof_url || update.chain_tx_hash) && (
                             <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                               {update.note && (
                                 <p className="text-sm text-emerald-800">{update.note}</p>
@@ -437,6 +437,23 @@ export default function TrackDonation() {
                                 <p className="mt-1 text-xs text-emerald-600">
                                   Updated {fmtDate(update.created_at)}
                                 </p>
+                              )}
+                              {update.chain_tx_hash && (
+                                <div className="mt-2 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-800">
+                                  <a
+                                    href={explorerTxUrl(update.chain_tx_hash)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold underline"
+                                  >
+                                    ⛓️ Proof saved on blockchain — view on PolygonScan ↗
+                                  </a>
+                                  {update.proof_hash && !/^0x0+$/.test(update.proof_hash) && (
+                                    <p className="mt-1 break-all font-mono text-[11px] text-violet-600">
+                                      Fingerprint: {update.proof_hash}
+                                    </p>
+                                  )}
+                                </div>
                               )}
                             </div>
                           )}

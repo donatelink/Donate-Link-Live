@@ -17,7 +17,12 @@ module.exports = {
       accounts: DEPLOYER_PRIVATE_KEY ? [DEPLOYER_PRIVATE_KEY] : [],
     },
   },
+  // PolygonScan uses the Etherscan V2 API: one free key from etherscan.io works for every chain.
   etherscan: {
-    apiKey: { polygonAmoy: POLYGONSCAN_API_KEY || "" },
+    apiKey: POLYGONSCAN_API_KEY || "",
+  },
+  // Sourcify needs no key, so the source can be published even without one.
+  sourcify: {
+    enabled: true,
   },
 };

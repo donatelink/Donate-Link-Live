@@ -41,6 +41,8 @@ export default function StageAdvanceModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [rows, setRows] = useState([]);
+  // "" | "saving" | "failed" — progress of the on-chain proof for Polygon donations.
+  const [chainState, setChainState] = useState("");
 
   useEffect(() => {
     if (open) {
@@ -49,6 +51,7 @@ export default function StageAdvanceModal({
       setSaving(false);
       setErrorMsg("");
       setRows([]);
+      setChainState("");
     }
   }, [open]);
 
@@ -138,12 +141,16 @@ export default function StageAdvanceModal({
         }
       }
 
-      const { error: insErr } = await supabase.from("donation_updates").insert({
-        donation_id: record.id,
-        stage: nextStage,
-        note: note.trim() || null,
-        proof_url: proofUrl,
-      });
+      const { data: inserted, error: insErr } = await supabase
+        .from("donation_updates")
+        .insert({
+          donation_id: record.id,
+          stage: nextStage,
+          note: note.trim() || null,
+          proof_url: proofUrl,
+        })
+        .select("id")
+        .single();
       if (insErr) {
         setErrorMsg(insErr.message);
         setSaving(false);
@@ -164,11 +171,48 @@ export default function StageAdvanceModal({
         setSaving(false);
         return;
       }
+
+      // Polygon donations: also save the Stage 4/5 proof on the blockchain.
+      // The stage itself is already saved, so a failure here only warns.
+      if (record.onchain_donation_id && (nextStage === 4 || nextStage === 5) && inserted?.id) {
+        setChainState("saving");
+        const chainErr = await anchorOnChain(inserted.id);
+        if (chainErr) {
+          setChainState("failed");
+          setErrorMsg(
+            `Stage saved, but the proof could not be saved on the blockchain: ${chainErr}`
+          );
+          setSaving(false);
+          if (onAdvanced) onAdvanced();
+          return;
+        }
+      }
     }
 
     setSaving(false);
     if (onAdvanced) onAdvanced();
     onClose();
+  }
+
+  async function anchorOnChain(updateId) {
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const res = await fetch("/api/chain/record-stage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session?.access_token || ""}`,
+        },
+        body: JSON.stringify({ updateId }),
+      });
+      if (res.ok) return null;
+      const json = await res.json().catch(() => ({}));
+      return json.error || `HTTP ${res.status}`;
+    } catch (err) {
+      return err.message;
+    }
   }
 
   return (
@@ -220,6 +264,13 @@ export default function StageAdvanceModal({
               </>
             )}
           </div>
+
+          {!isBeneficiary && record.onchain_donation_id && (nextStage === 4 || nextStage === 5) && (
+            <p className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-800">
+              ⛓️ This was a Polygon donation. A fingerprint of the proof will also be saved on the
+              blockchain, so the donor can check it was never changed.
+            </p>
+          )}
 
           <div>
             <label htmlFor="note" className="block text-sm font-medium text-zinc-700">
@@ -291,13 +342,26 @@ export default function StageAdvanceModal({
           >
             Cancel
           </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:enabled:bg-emerald-700 disabled:opacity-50"
-          >
-            {saving ? "Saving..." : `Advance to ${nextLabel}`}
-          </button>
+          {chainState === "failed" ? (
+            <button
+              onClick={onClose}
+              className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              Close
+            </button>
+          ) : (
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:enabled:bg-emerald-700 disabled:opacity-50"
+            >
+              {chainState === "saving"
+                ? "Saving on blockchain..."
+                : saving
+                  ? "Saving..."
+                  : `Advance to ${nextLabel}`}
+            </button>
+          )}
         </div>
       </div>
     </div>
