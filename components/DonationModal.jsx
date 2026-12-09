@@ -34,8 +34,9 @@ const DONATION_TYPES = [
 export const CAUSE_NAMES = DONATION_TYPES.map((t) => t.name);
 
 const PRESET_AMOUNTS = [10, 25, 50, 100, 500];
-// Polygon amounts are chosen in POL, the currency that actually moves.
-const PRESET_POL = [0.01, 0.02, 0.05, 0.1];
+// Polygon amounts are chosen in POL, the currency that actually moves. 0.01 POL is a
+// tiny test amount; the others are worth $2, $5 and $10 at the demo rate.
+const PRESET_POL = [0.01, 5, 12.5, 25];
 
 // How much a campaign can still take. The database enforces the exact figure
 // (it also counts payments still in progress); this is the visible estimate.
@@ -585,7 +586,9 @@ function StepAmountPol({ polInput, setPolInput, usdAmount, remaining = Infinity 
             }`}
           >
             {p} POL
-            <span className="block text-[11px] font-normal text-zinc-500">≈ {fmtUsd(p * POL_USD_RATE)}</span>
+            <span className="block text-[11px] font-normal text-zinc-500">
+              {p === 0.01 ? "Test" : `≈ ${fmtUsd(p * POL_USD_RATE)}`}
+            </span>
           </button>
         ))}
       </div>
