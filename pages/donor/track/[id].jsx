@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import supabase from "@/utils/supabase";
 import { explorerTxUrl } from "@/utils/chain";
+import { donationAmount } from "@/utils/amount";
 
 const STAGES = [
   { num: 1, emoji: "⏳", title: "Pending", desc: "Donation initiated" },
@@ -225,7 +226,12 @@ export default function TrackDonation() {
                   </div>
                   <div className="text-right">
                     <p className="text-xs uppercase tracking-wide text-zinc-500">Amount</p>
-                    <p className="mt-1 text-2xl font-bold text-emerald-600">${donation.amount}</p>
+                    <p className="mt-1 text-2xl font-bold text-emerald-600">
+                      {donationAmount(donation).main}
+                    </p>
+                    {donationAmount(donation).sub && (
+                      <p className="text-xs text-zinc-500">{donationAmount(donation).sub}</p>
+                    )}
                   </div>
                 </div>
                 <p className="mt-3 break-all font-mono text-xs text-zinc-400">ID: {donation.id}</p>

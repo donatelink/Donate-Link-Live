@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
 import DonationModal from "@/components/DonationModal";
+import { acceptsDonations } from "@/utils/amount";
 import StarRating from "@/components/StarRating";
 import supabase from "@/utils/supabase";
 
@@ -172,19 +173,25 @@ export default function NgoPage() {
                   )}
                 </dl>
 
-                <button
-                  onClick={() => handleDonate()}
-                  className="mt-6 block w-full rounded-lg bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700"
-                >
-                  {signedIn ? `Donate to ${ngo.org_name}` : "Sign in to donate"}
-                </button>
+                {acceptsDonations(ngo) ? (
+                  <button
+                    onClick={() => handleDonate()}
+                    className="mt-6 block w-full rounded-lg bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700"
+                  >
+                    {signedIn ? `Donate to ${ngo.org_name}` : "Sign in to donate"}
+                  </button>
+                ) : (
+                  <p className="mt-6 rounded-lg bg-zinc-100 px-4 py-3 text-center text-sm font-medium text-zinc-500">
+                    {ngo.org_name} is not accepting donations yet.
+                  </p>
+                )}
               </div>
 
               <p className="mt-4 text-center text-xs text-zinc-400">
                 Every donation to this NGO is tracked transparently through 5 stages.
               </p>
 
-              {campaigns.length > 0 && (
+              {campaigns.length > 0 && acceptsDonations(ngo) && (
                 <div className="mt-6">
                   <h2 className="text-base font-semibold text-zinc-900">Active campaigns</h2>
                   <p className="text-sm text-zinc-600">

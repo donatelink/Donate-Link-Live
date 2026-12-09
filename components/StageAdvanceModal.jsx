@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PayoutRows, savePayouts, validateRows } from "@/components/PayoutEditor";
 import supabase from "@/utils/supabase";
+import { donationAmount } from "@/utils/amount";
 
 const STAGES = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -259,7 +260,12 @@ export default function StageAdvanceModal({
               </>
             ) : (
               <>
-                Donation: <span className="font-semibold text-zinc-800">${record.amount}</span> from{" "}
+                Donation:{" "}
+                <span className="font-semibold text-zinc-800">
+                  {donationAmount(record).main}
+                  {donationAmount(record).sub && ` (${donationAmount(record).sub})`}
+                </span>{" "}
+                from{" "}
                 <span className="font-semibold text-zinc-800">{record.donor_name}</span>
               </>
             )}

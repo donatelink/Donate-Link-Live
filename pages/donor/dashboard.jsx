@@ -10,6 +10,7 @@ import ReviewsModal from "@/components/ReviewsModal";
 import StarRating from "@/components/StarRating";
 import DashboardTopBar from "@/components/DashboardTopBar";
 import supabase from "@/utils/supabase";
+import { AmountText, acceptsDonations, fmtPol, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
 
 const STAGES = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -81,7 +82,7 @@ export default function DonorDashboard() {
       setUserId(session.user.id);
       setName(userRes.data?.name || "");
       setNgos(ngoRes.data || []);
-      setDonations(donRes.data || []);
+      setDonations((donRes.data || []).filter((d) => !isFailed(d)));
       setRatings(ratingRes.data || []);
       setCampaigns(campRes);
       setLoading(false);
@@ -110,10 +111,11 @@ export default function DonorDashboard() {
       .select("*, campaign:campaigns(proof_published_at)")
       .eq("donor_id", session.user.id)
       .order("created_at", { ascending: false });
-    setDonations(data || []);
+    setDonations((data || []).filter((d) => !isFailed(d)));
   }
 
-  const total = donations.reduce((sum, d) => sum + Number(d.amount), 0);
+  // Card dollars and POL are different currencies, so they are totalled apart.
+  const totals = splitTotals(donations);
   const completed = donations.filter((d) => d.stage === 5).length;
 
   // Build per-NGO rating stats and user's own rating
@@ -215,7 +217,11 @@ export default function DonorDashboard() {
           {!loading && (
             <>
               <div className="mt-6 grid gap-3 sm:grid-cols-3 sm:gap-4">
-                <StatCard label="Total Donated" value={`$${total}`} />
+                <StatCard
+                  label="Total Donated"
+                  value={fmtUsd(totals.usd)}
+                  sub={totals.pol > 0 ? `+ ${fmtPol(totals.pol)} on Polygon` : null}
+                />
                 <StatCard label="Donations" value={donations.length} />
                 <StatCard label="Completed" value={completed} accent />
               </div>
@@ -326,12 +332,18 @@ export default function DonorDashboard() {
                           </p>
                           <p className="mt-2 text-xs text-zinc-400">{ngo.country}</p>
                           <div className="mt-3 flex gap-2">
-                            <button
-                              onClick={() => setModalNgo(ngo)}
-                              className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-                            >
-                              Donate
-                            </button>
+                            {acceptsDonations(ngo) ? (
+                              <button
+                                onClick={() => setModalNgo(ngo)}
+                                className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                              >
+                                Donate
+                              </button>
+                            ) : (
+                              <span className="flex-1 rounded-lg bg-zinc-100 px-3 py-2 text-center text-xs font-medium text-zinc-500">
+                                Not accepting donations yet
+                              </span>
+                            )}
                             <button
                               onClick={() => setRatingNgo(ngo)}
                               disabled={!eligible}
@@ -374,7 +386,7 @@ export default function DonorDashboard() {
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="font-bold text-zinc-900">${d.amount}</div>
+                              <AmountText donation={d} className="font-bold text-zinc-900" align="right" />
                               <Link
                                 href={`/donor/track/${d.id}`}
                                 className="mt-1 inline-block text-xs font-semibold text-emerald-600 hover:text-emerald-700"
@@ -416,7 +428,9 @@ export default function DonorDashboard() {
                             <tr key={d.id} className="border-t border-zinc-100">
                               <td className="px-5 py-4 font-medium text-zinc-900">{d.ngo_name}</td>
                               <td className="px-5 py-4 text-zinc-600">{d.donation_type}</td>
-                              <td className="px-5 py-4 font-semibold text-zinc-900">${d.amount}</td>
+                              <td className="px-5 py-4">
+                                <AmountText donation={d} />
+                              </td>
                               <td className="px-5 py-4">
                                 <StageTracker stage={d.stage} />
                               </td>
@@ -461,7 +475,7 @@ async function fetchCampaigns() {
     .select("*, ngo:ngos(*)")
     .eq("status", "active")
     .order("created_at", { ascending: false });
-  return (data || []).filter((c) => c.ngo?.status === "approved");
+  return (data || []).filter((c) => c.ngo?.status === "approved" && acceptsDonations(c.ngo));
 }
 
 function DashboardSkeleton() {
@@ -495,7 +509,7 @@ function DashboardSkeleton() {
   );
 }
 
-function StatCard({ label, value, accent }) {
+function StatCard({ label, value, sub, accent }) {
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
@@ -506,6 +520,7 @@ function StatCard({ label, value, accent }) {
       >
         {value}
       </div>
+      {sub && <div className="mt-1 text-sm font-semibold text-violet-700">{sub}</div>}
     </div>
   );
 }

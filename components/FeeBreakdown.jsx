@@ -1,7 +1,7 @@
-// Demo conversion rate for the testnet. Amoy POL has no market value, so this is
-// a fixed stand-in that keeps the app's USD amounts meaningful while still
-// sending a real on-chain value. Mainnet would read a live Chainlink POL/USD feed.
-export const POL_USD_RATE = 0.4;
+import { POL_USD_RATE, fmtPol, fmtUsd, usdToPol } from "@/utils/amount";
+
+// The demo rate lives in utils/amount.js; re-exported for older imports.
+export { POL_USD_RATE, usdToPol };
 export const IS_TESTNET = true;
 
 // Rough gas cost of a donate() call on Amoy, in POL. Amoy gas is effectively free.
@@ -12,10 +12,6 @@ const PAYMENT_FEES = {
   polygon: { label: "POL on Polygon Amoy", percent: 0, flat: 0, network: "Polygon Amoy", onchain: true },
   ethereum: { label: "Ethereum", percent: 0, flat: 0, network: "Ethereum", onchain: false },
 };
-
-export function usdToPol(usd) {
-  return usd / POL_USD_RATE;
-}
 
 // The donor pays the card processing fee on top of the donation, so the NGO
 // receives the full donation. Stripe takes its fee from the whole charge, so the
@@ -53,19 +49,20 @@ export default function FeeBreakdown({ amount, method }) {
         </p>
       </div>
       <dl className="space-y-2 text-sm">
-        <Row label="Donation amount" value={`$${amount.toFixed(2)}`} />
         {onchain ? (
           <>
-            <Row label="You send on-chain" value={`${amountPol.toFixed(4)} POL`} muted />
+            <Row label="Donation amount" value={fmtPol(amountPol)} />
+            <Row label="Value in USD" value={`≈ ${fmtUsd(amount)}`} muted />
             <Row label="Estimated gas" value={`~${gasPol} POL`} muted />
-            <Row label="Platform fee" value="$0.00" muted />
+            <Row label="Platform fee" value="0 POL" muted />
             <Row label="Network" value={network} muted />
             <div className="border-t border-emerald-200 pt-2">
-              <Row label="NGO receives" value={`${amountPol.toFixed(4)} POL (100%)`} bold />
+              <Row label="NGO receives" value={`${fmtPol(amountPol)} (100%)`} bold />
             </div>
           </>
         ) : (
           <>
+            <Row label="Donation amount" value={`$${amount.toFixed(2)}`} />
             <Row
               label={`Card fee (${label}), paid by you`}
               value={`+${processing.toFixed(2)}`}

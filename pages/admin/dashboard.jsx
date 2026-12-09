@@ -7,6 +7,12 @@ import StageAdvanceModal from "@/components/StageAdvanceModal";
 import DashboardSidebar, { ADMIN_MENU } from "@/components/DashboardSidebar";
 import supabase from "@/utils/supabase";
 import useRequireAdmin from "@/hooks/useRequireAdmin";
+import { fmtPol, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
+
+// Card dollars and POL are different currencies: "$5,880.02 + 0.025 POL".
+function fmtSplit(t) {
+  return t.pol > 0 ? `${fmtUsd(t.usd)} + ${fmtPol(t.pol)}` : fmtUsd(t.usd);
+}
 
 const STAGE_LABEL = { 1: "Pending", 2: "Confirmed", 3: "Allocated", 4: "Transferred", 5: "Completed" };
 
@@ -92,7 +98,7 @@ function AdminDashboardContent() {
     if (reqRes.error) setError(reqRes.error.message);
     if (fbRes.error) setError(fbRes.error.message);
     setNgos(ngoRes.data || []);
-    setDonations(donRes.data || []);
+    setDonations((donRes.data || []).filter((d) => !isFailed(d)));
     setRequests(reqRes.data || []);
     setFeedback(fbRes.data || []);
     setLoading(false);
@@ -193,7 +199,9 @@ function AdminDashboardContent() {
     return {
       ...n,
       donCount: list.length,
-      raised: list.reduce((s, d) => s + Number(d.amount), 0),
+      raisedSplit: splitTotals(list),
+      // Sort key only: USD value of everything received.
+      raised: list.filter((d) => d.stage >= 2).reduce((s, d) => s + Number(d.amount), 0),
     };
   });
 
@@ -202,14 +210,16 @@ function AdminDashboardContent() {
   for (const d of donations) {
     const key = d.donor_id || d.donor_email || d.donor_name;
     if (!donorMap[key]) {
-      donorMap[key] = { name: d.donor_name, email: d.donor_email, count: 0, total: 0 };
+      donorMap[key] = { name: d.donor_name, email: d.donor_email, count: 0, total: 0, list: [] };
     }
     donorMap[key].count += 1;
     donorMap[key].total += Number(d.amount);
+    donorMap[key].list.push(d);
   }
+  for (const d of Object.values(donorMap)) d.totalText = fmtSplit(splitTotals(d.list));
   const donors = Object.values(donorMap).sort((a, b) => b.total - a.total);
 
-  const totalVolume = donations.reduce((s, d) => s + Number(d.amount), 0);
+  const totalVolume = fmtSplit(splitTotals(donations));
 
   // Derived: beneficiary directory aggregated from requests
   const beneficiaryMap = {};
@@ -379,7 +389,7 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
     const dt = new Date(d.created_at);
     return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
   });
-  const monthVolume = monthDonations.reduce((s, d) => s + Number(d.amount), 0);
+  const monthVolume = fmtSplit(splitTotals(monthDonations));
   const monthCompleted = monthDonations.filter((d) => d.stage === 5).length;
   const monthName = now.toLocaleString("default", { month: "long", year: "numeric" });
 
@@ -400,7 +410,7 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
         <StatCard label="Approved NGOs" value={approved} />
         <StatCard label="Donations" value={donations.length} />
         <StatCard label="Completed" value={completed} accent="emerald" />
-        <StatCard label="Total Volume" value={`$${totalVolume}`} />
+        <StatCard label="Total Volume" value={totalVolume} />
       </div>
 
       {/* This Month snapshot */}
@@ -415,7 +425,7 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
             <div className="text-xs text-zinc-500">Donations</div>
           </div>
           <div>
-            <div className="text-2xl font-bold text-zinc-900">${monthVolume}</div>
+            <div className="text-2xl font-bold text-zinc-900">{monthVolume}</div>
             <div className="text-xs text-zinc-500">Volume</div>
           </div>
           <div>
@@ -488,7 +498,7 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
                       <div className="text-xs text-zinc-500">{n.donCount} donations</div>
                     </div>
                   </div>
-                  <span className="shrink-0 font-bold text-zinc-900">${n.raised}</span>
+                  <span className="shrink-0 font-bold text-zinc-900">{fmtSplit(n.raisedSplit)}</span>
                 </li>
               ))}
             </ol>
@@ -741,7 +751,7 @@ function NgosView({ ngoStats, ngoLink, actingId, setStatus, softDelete }) {
               </div>
               <div>
                 <div className="text-xs uppercase tracking-wide text-zinc-400">Raised</div>
-                <div className="font-bold text-emerald-600">${n.raised}</div>
+                <div className="font-bold text-emerald-600">{fmtSplit(n.raisedSplit)}</div>
               </div>
             </div>
           </div>
@@ -838,7 +848,7 @@ function DonorsView({ donors }) {
               <div className="truncate text-xs text-zinc-500">{d.email}</div>
             </div>
             <div className="text-right">
-              <div className="font-bold text-emerald-600">${d.total}</div>
+              <div className="font-bold text-emerald-600">{d.totalText}</div>
               <div className="text-xs text-zinc-500">{d.count} donation(s)</div>
             </div>
           </li>
@@ -862,7 +872,7 @@ function DonorsView({ donors }) {
                 <td className="px-5 py-4 font-medium text-zinc-900">{d.name}</td>
                 <td className="px-5 py-4 text-zinc-600">{d.email}</td>
                 <td className="px-5 py-4 text-zinc-700">{d.count}</td>
-                <td className="px-5 py-4 text-right font-semibold text-emerald-600">${d.total}</td>
+                <td className="px-5 py-4 text-right font-semibold text-emerald-600">{d.totalText}</td>
               </tr>
             ))}
           </tbody>

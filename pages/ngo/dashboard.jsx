@@ -9,6 +9,7 @@ import { AssignPayoutModal, assignable, openRequests, payoutTotals } from "@/com
 import StageAdvanceModal from "@/components/StageAdvanceModal";
 import Pagination, { usePaged } from "@/components/Pagination";
 import supabase from "@/utils/supabase";
+import { AmountText, fmtPol, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
 
 const STAGE_LABELS = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -189,7 +190,8 @@ export default function NgoDashboard({ adminNgoId = null }) {
           supabase.from("donation_payouts").select("*").eq("ngo_id", ngoRow.id),
         ]);
         if (active) {
-          setDonations(donRes.data || []);
+          // A failed Polygon payment never happened, so the NGO never sees it.
+          setDonations((donRes.data || []).filter((d) => !isFailed(d)));
           setPayouts(payRes.data || []);
           setCampaigns(campRes.data || []);
           setRequests(reqRes.data || []);
@@ -214,7 +216,7 @@ export default function NgoDashboard({ adminNgoId = null }) {
       .select("*")
       .eq("ngo_id", ngo.id)
       .order("created_at", { ascending: false });
-    setDonations(data || []);
+    setDonations((data || []).filter((d) => !isFailed(d)));
   }
 
   async function loadRequests() {
@@ -266,7 +268,8 @@ export default function NgoDashboard({ adminNgoId = null }) {
     }
   }
 
-  const totalRaised = donations.reduce((sum, d) => sum + Number(d.amount), 0);
+  // Only money that arrived (Stage 2+), with card dollars and POL kept apart.
+  const totalRaised = splitTotals(donations);
   const completed = donations.filter((d) => d.stage === 5).length;
   const pendingReqCount = requests.filter((r) => r.status === "pending").length;
   const totals = payoutTotals(payouts);
@@ -534,7 +537,11 @@ function DonationsView({
       </p>
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <StatCard label="Total Raised" value={`$${totalRaised}`} />
+        <StatCard
+          label="Total Raised"
+          value={fmtUsd(totalRaised.usd)}
+          sub={totalRaised.pol > 0 ? `+ ${fmtPol(totalRaised.pol)} on Polygon` : null}
+        />
         <StatCard label="Donations" value={donations.length} />
         <StatCard label="Payouts" value={`${payoutCount} · $${payoutCommitted}`} />
         <StatCard label="Completed" value={completed} accent />
@@ -606,7 +613,11 @@ function DonationsView({
                       <PayoutLine r={r} isBen={isBen} totals={totals} leftToGive={leftToGive} onAssign={onAssign} readOnly={readOnly} />
                     </div>
                     <div className="text-right">
-                      <div className="font-bold text-zinc-900">${r.amount}</div>
+                      {isBen ? (
+                        <div className="font-bold text-zinc-900">${r.amount}</div>
+                      ) : (
+                        <AmountText donation={r} className="font-bold text-zinc-900" align="right" />
+                      )}
                       {!isBen && unpaidLabel(r) ? (
                         <span className="mt-2 inline-block text-xs font-semibold text-amber-600">
                           {unpaidLabel(r)}
@@ -870,7 +881,7 @@ function RequestsView({ requests, profiles = {}, reload, readOnly }) {
 }
 
 /* ---------- shared ---------- */
-function StatCard({ label, value, accent }) {
+function StatCard({ label, value, sub, accent }) {
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
@@ -881,6 +892,7 @@ function StatCard({ label, value, accent }) {
       >
         {value}
       </div>
+      {sub && <div className="mt-1 text-sm font-semibold text-violet-700">{sub}</div>}
     </div>
   );
 }
