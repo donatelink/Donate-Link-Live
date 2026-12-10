@@ -41,7 +41,7 @@ const ROLES = [
     title: "Donors",
     points: [
       "Browse verified NGOs with logos, ratings & reviews",
-      "Pay via Stripe (card) or MetaMask (Polygon)",
+      "Pay via Stripe (card) or MetaMask (Polygon or Ethereum)",
       "Track every donation across all 5 stages with proof",
       "Rate the NGOs you've supported and share reviews",
     ],
@@ -72,7 +72,7 @@ const FEATURES = [
   {
     Icon: Link2,
     title: "Blockchain transparency",
-    body: "Crypto donations, and the proof of transfer and delivery behind them, are recorded on the Polygon blockchain, so donors can verify the journey from donor to beneficiary.",
+    body: "Crypto donations, and the proof of transfer and delivery behind them, are recorded on the Polygon and Ethereum blockchains, so donors can verify the journey from donor to beneficiary.",
   },
   {
     Icon: Camera,
@@ -122,7 +122,7 @@ const VOICES = [
 
 const TRUST = [
   { Icon: Repeat, value: "5-Stage", label: "Verified Lifecycle" },
-  { Icon: Link2, value: "On-Chain", label: "Polygon Blockchain" },
+  { Icon: Link2, value: "On-Chain", label: "Polygon & Ethereum" },
   { Icon: Globe, value: "All Faiths", label: "Open Platform" },
 ];
 
@@ -417,7 +417,8 @@ function Blockchain() {
             </span>
             <h3 className="mt-5 text-xl font-extrabold text-white">Blockchain transparency</h3>
             <p className="mt-2 text-sm leading-relaxed text-emerald-100/80">
-              Separately, crypto donations and their transfer and delivery proofs are recorded on the Polygon blockchain
+              Separately, crypto donations and their transfer and delivery proofs are recorded on the Polygon and
+              Ethereum blockchains
               — verifiable by anyone on a public block explorer.
             </p>
           </div>
