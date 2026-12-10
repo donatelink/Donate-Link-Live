@@ -139,3 +139,28 @@ export function AmountText({ donation, className = "font-semibold text-zinc-900"
     </div>
   );
 }
+
+// A total card's body: card money, POL and ETH each on their own line, since
+// they are different currencies and cannot be added together.
+export function TotalsRows({ totals }) {
+  const rows = [
+    { label: "Card", value: fmtUsd(totals?.usd) },
+    { label: "Polygon", value: fmtPol(totals?.pol || 0), usd: coinToUsd(totals?.pol || 0, "polygon") },
+    { label: "Ethereum", value: fmtEth(totals?.eth || 0), usd: coinToUsd(totals?.eth || 0, "ethereum") },
+  ];
+  return (
+    <dl className="mt-2 space-y-1">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-baseline justify-between gap-3">
+          <dt className="text-xs text-zinc-500">{r.label}</dt>
+          <dd className="text-right tabular-nums">
+            <span className="text-base font-bold text-zinc-900 sm:text-lg">{r.value}</span>
+            {r.usd !== undefined && (
+              <span className="ml-1.5 text-xs font-normal text-zinc-500">≈ {fmtUsd(r.usd)}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

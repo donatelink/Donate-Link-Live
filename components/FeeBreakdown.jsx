@@ -6,7 +6,7 @@ export const IS_TESTNET = true;
 
 // Rough gas cost of a donate() call, in the chain's own coin. Amoy gas is
 // effectively free; Sepolia gas is small but real.
-const ESTIMATED_GAS = { polygon: 0.005, ethereum: 0.0005 };
+const ESTIMATED_GAS = { polygon: 0.005, ethereum: 0.0001 };
 
 const PAYMENT_FEES = {
   stripe: { label: "Card (Stripe)", percent: 0.029, flat: 0.3, network: "Stripe → NGO account", onchain: false },

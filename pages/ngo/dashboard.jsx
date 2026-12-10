@@ -9,7 +9,7 @@ import { AssignPayoutModal, assignable, openRequests, payoutTotals } from "@/com
 import StageAdvanceModal from "@/components/StageAdvanceModal";
 import Pagination, { usePaged } from "@/components/Pagination";
 import supabase from "@/utils/supabase";
-import { AmountText, fmtCryptoTotals, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
+import { AmountText, TotalsRows, isFailed, splitTotals } from "@/utils/amount";
 
 const STAGE_LABELS = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -537,11 +537,9 @@ function DonationsView({
       </p>
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <StatCard
-          label="Total Raised"
-          value={fmtUsd(totalRaised.usd)}
-          sub={fmtCryptoTotals(totalRaised) ? `+ ${fmtCryptoTotals(totalRaised)} on-chain` : null}
-        />
+        <StatCard label="Total Raised">
+          <TotalsRows totals={totalRaised} />
+        </StatCard>
         <StatCard label="Donations" value={donations.length} />
         <StatCard label="Payouts" value={`${payoutCount} · $${payoutCommitted}`} />
         <StatCard label="Completed" value={completed} accent />
@@ -881,10 +879,11 @@ function RequestsView({ requests, profiles = {}, reload, readOnly }) {
 }
 
 /* ---------- shared ---------- */
-function StatCard({ label, value, sub, accent }) {
+function StatCard({ label, value, sub, accent, children }) {
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
+      {children || (
       <div
         className={`mt-2 text-xl font-bold sm:text-2xl ${
           accent ? "text-emerald-600" : "text-zinc-900"
@@ -892,6 +891,7 @@ function StatCard({ label, value, sub, accent }) {
       >
         {value}
       </div>
+      )}
       {sub && <div className="mt-1 text-sm font-semibold text-violet-700">{sub}</div>}
     </div>
   );

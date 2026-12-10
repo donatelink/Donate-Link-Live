@@ -10,7 +10,7 @@ import ReviewsModal from "@/components/ReviewsModal";
 import StarRating from "@/components/StarRating";
 import DashboardTopBar from "@/components/DashboardTopBar";
 import supabase from "@/utils/supabase";
-import { AmountText, acceptsDonations, fmtCryptoTotals, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
+import { AmountText, TotalsRows, acceptsDonations, isFailed, splitTotals } from "@/utils/amount";
 
 const STAGES = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -217,11 +217,9 @@ export default function DonorDashboard() {
           {!loading && (
             <>
               <div className="mt-6 grid gap-3 sm:grid-cols-3 sm:gap-4">
-                <StatCard
-                  label="Total Donated"
-                  value={fmtUsd(totals.usd)}
-                  sub={fmtCryptoTotals(totals) ? `+ ${fmtCryptoTotals(totals)} on-chain` : null}
-                />
+                <StatCard label="Total Donated">
+                  <TotalsRows totals={totals} />
+                </StatCard>
                 <StatCard label="Donations" value={donations.length} />
                 <StatCard label="Completed" value={completed} accent />
               </div>
@@ -509,10 +507,11 @@ function DashboardSkeleton() {
   );
 }
 
-function StatCard({ label, value, sub, accent }) {
+function StatCard({ label, value, sub, accent, children }) {
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
+      {children || (
       <div
         className={`mt-2 text-2xl font-bold sm:text-3xl ${
           accent ? "text-emerald-600" : "text-zinc-900"
@@ -520,6 +519,7 @@ function StatCard({ label, value, sub, accent }) {
       >
         {value}
       </div>
+      )}
       {sub && <div className="mt-1 text-sm font-semibold text-violet-700">{sub}</div>}
     </div>
   );

@@ -45,7 +45,8 @@ export const CHAINS = {
     rpcUrls: ["https://ethereum-sepolia-rpc.publicnode.com", "https://sepolia.drpc.org"],
     blockExplorerUrls: ["https://sepolia.etherscan.io"],
     contractAddress: process.env.NEXT_PUBLIC_SEPOLIA_CONTRACT_ADDRESS || "",
-    minTipGwei: "1.5",
+    // Sepolia base fee is tiny; a small tip is enough and keeps test donations cheap.
+    minTipGwei: "0.05",
   },
 };
 
@@ -92,7 +93,7 @@ export function friendlyChainError(err, key = "polygon") {
     err?.message ||
     "";
   if (/user rejected/i.test(msg)) return "You rejected the transaction in MetaMask.";
-  if (/insufficient funds/i.test(msg)) return noFunds;
+  if (/insufficient funds|out ?of ?funds/i.test(msg)) return noFunds;
   return msg || "Something went wrong talking to the blockchain.";
 }
 
