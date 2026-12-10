@@ -10,11 +10,12 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import FeeBreakdown, { calculateFees } from "./FeeBreakdown";
-import { POL_USD_RATE, fmtPol, fmtUsd, ngoMethods, polToUsd, usdToPol } from "@/utils/amount";
+import { COINS, coinToUsd, fmtCoin, fmtUsd, ngoMethods, usdToCoin } from "@/utils/amount";
 import supabase from "@/utils/supabase";
 import {
   explorerTxUrl,
   friendlyChainError,
+  getChain,
   hasMetaMask,
   sendDonation,
   shortAddress,
@@ -34,9 +35,16 @@ const DONATION_TYPES = [
 export const CAUSE_NAMES = DONATION_TYPES.map((t) => t.name);
 
 const PRESET_AMOUNTS = [10, 25, 50, 100, 500];
-// Polygon amounts are chosen in POL, the currency that actually moves. 0.01 POL is a
+// Crypto amounts are chosen in the coin that actually moves. The first preset is a
 // tiny test amount; the others are worth $2, $5 and $10 at the demo rate.
-const PRESET_POL = [0.01, 5, 12.5, 25];
+const PRESET_COIN = {
+  polygon: [0.01, 5, 12.5, 25],
+  ethereum: [0.0001, 0.001, 0.0025, 0.005],
+};
+
+function firstPreset(method) {
+  return PRESET_COIN[method] ? String(PRESET_COIN[method][0]) : "";
+}
 
 // How much a campaign can still take. The database enforces the exact figure
 // (it also counts payments still in progress); this is the visible estimate.
@@ -50,7 +58,14 @@ const PAYMENT_METHODS = [
     id: "polygon",
     emoji: "⛓️",
     label: "Polygon",
-    desc: "MetaMask · real on-chain transaction",
+    desc: "MetaMask · pay in POL on Polygon Amoy",
+    live: true,
+  },
+  {
+    id: "ethereum",
+    emoji: "💎",
+    label: "Ethereum",
+    desc: "MetaMask · pay in ETH on Ethereum Sepolia",
     live: true,
   },
   {
@@ -71,7 +86,7 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
   const [amount, setAmount] = useState(50);
   const [customAmount, setCustomAmount] = useState("50");
   const [method, setMethod] = useState("polygon");
-  const [polInput, setPolInput] = useState("0.01");
+  const [coinInput, setCoinInput] = useState("0.01");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [done, setDone] = useState(false);
@@ -86,8 +101,9 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
     setType(campaign ? DONATION_TYPES.find((t) => t.name === campaign.cause)?.id || "others" : null);
     setAmount(start);
     setCustomAmount(String(start));
-    setMethod(ngoMethods(ngo)[0] || null);
-    setPolInput("0.01");
+    const firstMethod = ngoMethods(ngo)[0] || null;
+    setMethod(firstMethod);
+    setCoinInput(firstPreset(firstMethod));
     setSubmitting(false);
     setErrorMsg("");
     setDone(false);
@@ -103,13 +119,23 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // Switching between POL and ETH restarts the amount at that coin's test preset.
+  function chooseMethod(m) {
+    if (m !== method) setCoinInput(firstPreset(m));
+    setMethod(m);
+  }
+
   if (!open || !ngo) return null;
 
   const available = PAYMENT_METHODS.filter((m) => ngoMethods(ngo).includes(m.id));
-  const polAmount = Number(polInput) || 0;
-  // finalAmount is always USD (what the database stores); for Polygon it is the POL value converted.
-  const finalAmount =
-    method === "polygon" ? polToUsd(polAmount) : customAmount ? Number(customAmount) : amount;
+  const isCoin = Boolean(COINS[method]);
+  const coinAmount = Number(coinInput) || 0;
+  // finalAmount is always USD (what the database stores); for crypto it is the coin value converted.
+  const finalAmount = isCoin
+    ? coinToUsd(coinAmount, method)
+    : customAmount
+      ? Number(customAmount)
+      : amount;
   const remaining = campaignRemaining(campaign);
   const minStep = campaign ? 1 : 0;
   const canNext =
@@ -172,7 +198,7 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
       .insert({
         donor_id: user.id,
         ngo_id: ngo.id,
-        amount: method === "polygon" ? Number(finalAmount.toFixed(8)) : finalAmount,
+        amount: isCoin ? Number(finalAmount.toFixed(8)) : finalAmount,
         donation_type: typeLabel,
         stage: 1,
         donor_name: user.user_metadata?.name || user.email,
@@ -180,7 +206,7 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
         ngo_name: ngo.org_name,
         campaign_id: campaign?.id || null,
         payment_method: method,
-        chain: onChain ? "polygon-amoy" : null,
+        chain: onChain ? getChain(method).dbChain : null,
         onchain_status: onChain ? "pending" : null,
       })
       .select()
@@ -231,7 +257,8 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
         ngoWallet: ngo.wallet_address,
         ngoId: ngo.id,
         cause: typeLabel,
-        amountPol: polAmount.toFixed(6),
+        amount: coinAmount.toFixed(8),
+        chainKey: method,
       });
 
       setStatusMsg("Transaction confirmed. Saving…");
@@ -266,7 +293,7 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
     } catch (err) {
       // Nothing moved on-chain — mark the row so it is not mistaken for a real donation.
       await supabase.from("donations").update({ onchain_status: "failed" }).eq("id", row.id);
-      setErrorMsg(friendlyChainError(err));
+      setErrorMsg(friendlyChainError(err, method));
       setStatusMsg("");
       setSubmitting(false);
     }
@@ -290,7 +317,7 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
               {txHash ? "Donation confirmed on-chain" : "Donation submitted"}
             </h2>
             <p className="mt-2 text-sm text-zinc-600">
-              Your {method === "polygon" ? fmtPol(polAmount) : `${finalAmount.toFixed(2)}`} donation to{" "}
+              Your {isCoin ? fmtCoin(coinAmount, method) : `${finalAmount.toFixed(2)}`} donation to{" "}
               <span className="font-semibold">{ngo.org_name}</span> is now at{" "}
               <span className="font-semibold">
                 {txHash ? "Stage 2 — Confirmed" : "Stage 1 — Pending"}
@@ -304,12 +331,12 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
                 </p>
                 <p className="mt-1 break-all font-mono text-xs text-zinc-700">{txHash}</p>
                 <a
-                  href={explorerTxUrl(txHash)}
+                  href={explorerTxUrl(txHash, method)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-2 inline-block text-xs font-semibold text-emerald-700 underline hover:text-emerald-800"
                 >
-                  Verify on PolygonScan →
+                  Verify on {getChain(method).explorerName} →
                 </a>
               </div>
             )}
@@ -341,7 +368,7 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
               )}
               {step === 0 && <StepType type={type} setType={setType} />}
               {step === 1 && (
-                <StepPayment methods={available} method={method} setMethod={setMethod} ngo={ngo} />
+                <StepPayment methods={available} method={method} setMethod={chooseMethod} ngo={ngo} />
               )}
               {step === 2 && (
                 <StepAmount
@@ -350,8 +377,8 @@ export default function DonationModal({ open, onClose, ngo, campaign, onDonated 
                   setAmount={setAmount}
                   customAmount={customAmount}
                   setCustomAmount={setCustomAmount}
-                  polInput={polInput}
-                  setPolInput={setPolInput}
+                  coinInput={coinInput}
+                  setCoinInput={setCoinInput}
                   usdAmount={finalAmount}
                   remaining={remaining}
                 />
@@ -487,16 +514,17 @@ function StepAmount({
   setAmount,
   customAmount,
   setCustomAmount,
-  polInput,
-  setPolInput,
+  coinInput,
+  setCoinInput,
   usdAmount,
   remaining = Infinity,
 }) {
-  if (method === "polygon") {
+  if (COINS[method]) {
     return (
-      <StepAmountPol
-        polInput={polInput}
-        setPolInput={setPolInput}
+      <StepAmountCoin
+        chainKey={method}
+        coinInput={coinInput}
+        setCoinInput={setCoinInput}
         usdAmount={usdAmount}
         remaining={remaining}
       />
@@ -562,32 +590,34 @@ function StepAmount({
   );
 }
 
-function StepAmountPol({ polInput, setPolInput, usdAmount, remaining = Infinity }) {
+function StepAmountCoin({ chainKey, coinInput, setCoinInput, usdAmount, remaining = Infinity }) {
+  const coin = COINS[chainKey];
+  const presets = PRESET_COIN[chainKey];
   const capped = Number.isFinite(remaining);
-  const maxPol = capped ? usdToPol(remaining) : Infinity;
-  const over = capped && Number(polInput) > maxPol + 1e-9;
+  const maxCoin = capped ? usdToCoin(remaining, chainKey) : Infinity;
+  const over = capped && Number(coinInput) > maxCoin + 1e-12;
   return (
     <div>
-      <h3 className="text-sm font-semibold text-zinc-900">Amount (POL)</h3>
+      <h3 className="text-sm font-semibold text-zinc-900">Amount ({coin.symbol})</h3>
       <p className="text-xs text-zinc-500">
-        Pick a preset or enter a custom amount. You pay in POL from MetaMask.
+        Pick a preset or enter a custom amount. You pay in {coin.symbol} from MetaMask.
       </p>
 
       <div className="mt-4 grid grid-cols-4 gap-2">
-        {PRESET_POL.map((p) => (
+        {presets.map((p, i) => (
           <button
             key={p}
-            disabled={capped && p > maxPol + 1e-9}
-            onClick={() => setPolInput(String(p))}
+            disabled={capped && p > maxCoin + 1e-12}
+            onClick={() => setCoinInput(String(p))}
             className={`rounded-lg border py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-              Number(polInput) === p
+              Number(coinInput) === p
                 ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                 : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
             }`}
           >
-            {p} POL
+            {p} {coin.symbol}
             <span className="block text-[11px] font-normal text-zinc-500">
-              {p === 0.01 ? "Test" : `≈ ${fmtUsd(p * POL_USD_RATE)}`}
+              {i === 0 ? "Test" : `≈ ${fmtUsd(p * coin.rate)}`}
             </span>
           </button>
         ))}
@@ -599,39 +629,42 @@ function StepAmountPol({ polInput, setPolInput, usdAmount, remaining = Infinity 
           <input
             type="number"
             min="0"
-            step="0.001"
-            value={polInput}
-            onChange={(e) => setPolInput(e.target.value)}
+            step={chainKey === "ethereum" ? "0.0001" : "0.001"}
+            value={coinInput}
+            onChange={(e) => setCoinInput(e.target.value)}
             placeholder="Enter amount"
             className="w-full rounded-lg border border-zinc-300 py-2 pl-3 pr-14 text-sm text-black focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
           />
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-zinc-500">
-            POL
+            {coin.symbol}
           </span>
         </div>
         <p className="mt-2 text-sm text-zinc-700">
-          {Number(polInput) > 0 ? (
+          {Number(coinInput) > 0 ? (
             <>
-              {fmtPol(Number(polInput))} ≈ <span className="font-semibold">{fmtUsd(usdAmount)}</span>
+              {fmtCoin(Number(coinInput), chainKey)} ≈{" "}
+              <span className="font-semibold">{fmtUsd(usdAmount)}</span>
             </>
           ) : (
-            "Enter how much POL to give."
+            `Enter how much ${coin.symbol} to give.`
           )}
-          <span className="ml-1 text-xs text-zinc-500">(demo rate: 1 POL = ${POL_USD_RATE.toFixed(2)})</span>
+          <span className="ml-1 text-xs text-zinc-500">
+            (demo rate: 1 {coin.symbol} = ${coin.rate.toLocaleString("en-US", { minimumFractionDigits: 2 })})
+          </span>
         </p>
       </div>
 
       {capped && (
         <p className={`mt-3 text-xs ${over ? "font-semibold text-red-600" : "text-zinc-500"}`}>
           {over
-            ? `This campaign only needs ${fmtPol(maxPol)} (${fmtUsd(remaining)}) more — lower your amount.`
-            : `Up to ${fmtPol(maxPol)} (${fmtUsd(remaining)}) left to reach the campaign goal.`}
+            ? `This campaign only needs ${fmtCoin(maxCoin, chainKey)} (${fmtUsd(remaining)}) more — lower your amount.`
+            : `Up to ${fmtCoin(maxCoin, chainKey)} (${fmtUsd(remaining)}) left to reach the campaign goal.`}
         </p>
       )}
 
       {usdAmount > 0 && (
         <div className="mt-4">
-          <FeeBreakdown amount={usdAmount} method="polygon" />
+          <FeeBreakdown amount={usdAmount} method={chainKey} />
         </div>
       )}
     </div>
@@ -706,7 +739,7 @@ function StepPayment({ methods, method, setMethod, ngo }) {
       {needsStripe && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
           {ngo?.org_name} has not connected a Stripe account yet, so they cannot receive card
-          donations. Pick Polygon instead, or come back once they have.
+          donations. Pick crypto instead, or come back once they have.
         </div>
       )}
 
@@ -721,7 +754,7 @@ function StepPayment({ methods, method, setMethod, ngo }) {
         <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-600">
           Funds go straight to {ngo.org_name}&apos;s wallet{" "}
           <span className="font-mono text-zinc-800">{shortAddress(ngo.wallet_address)}</span>. You
-          will need MetaMask on the Polygon Amoy network.
+          will need MetaMask on the {getChain(method).label} network.
         </div>
       )}
 
@@ -733,7 +766,7 @@ function StepConfirm({ ngoName, type, amount, method, ngo }) {
   const typeLabel = DONATION_TYPES.find((t) => t.id === type)?.name || type;
   const selected = PAYMENT_METHODS.find((m) => m.id === method);
   const methodLabel = selected?.label || method;
-  const { total, onchain, amountPol, processing, ngoReceives } = calculateFees(amount, method);
+  const { total, onchain, amountCoin, processing, ngoReceives } = calculateFees(amount, method);
 
   return (
     <div>
@@ -745,14 +778,14 @@ function StepConfirm({ ngoName, type, amount, method, ngo }) {
         <Summary label="Type" value={typeLabel} />
         <Summary
           label="Amount"
-          value={onchain ? `${fmtPol(amountPol)} (≈ ${fmtUsd(amount)})` : `${amount.toFixed(2)}`}
+          value={onchain ? `${fmtCoin(amountCoin, method)} (≈ ${fmtUsd(amount)})` : `${amount.toFixed(2)}`}
         />
         <Summary label="Payment" value={methodLabel} />
         {onchain ? (
           <>
-            <Summary label="Sending" value={fmtPol(amountPol)} />
+            <Summary label="Sending" value={fmtCoin(amountCoin, method)} />
             <Summary label="To wallet" value={shortAddress(ngo?.wallet_address)} />
-            <Summary label="Network" value="Polygon Amoy" highlight />
+            <Summary label="Network" value={getChain(method).label} highlight />
           </>
         ) : (
           <>

@@ -10,7 +10,7 @@ import ReviewsModal from "@/components/ReviewsModal";
 import StarRating from "@/components/StarRating";
 import DashboardTopBar from "@/components/DashboardTopBar";
 import supabase from "@/utils/supabase";
-import { AmountText, acceptsDonations, fmtPol, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
+import { AmountText, acceptsDonations, fmtCryptoTotals, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
 
 const STAGES = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -220,7 +220,7 @@ export default function DonorDashboard() {
                 <StatCard
                   label="Total Donated"
                   value={fmtUsd(totals.usd)}
-                  sub={totals.pol > 0 ? `+ ${fmtPol(totals.pol)} on Polygon` : null}
+                  sub={fmtCryptoTotals(totals) ? `+ ${fmtCryptoTotals(totals)} on-chain` : null}
                 />
                 <StatCard label="Donations" value={donations.length} />
                 <StatCard label="Completed" value={completed} accent />

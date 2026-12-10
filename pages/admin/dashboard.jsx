@@ -7,11 +7,12 @@ import StageAdvanceModal from "@/components/StageAdvanceModal";
 import DashboardSidebar, { ADMIN_MENU } from "@/components/DashboardSidebar";
 import supabase from "@/utils/supabase";
 import useRequireAdmin from "@/hooks/useRequireAdmin";
-import { fmtPol, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
+import { fmtCryptoTotals, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
 
 // Card dollars and POL are different currencies: "$5,880.02 + 0.025 POL".
 function fmtSplit(t) {
-  return t.pol > 0 ? `${fmtUsd(t.usd)} + ${fmtPol(t.pol)}` : fmtUsd(t.usd);
+  const crypto = fmtCryptoTotals(t);
+  return crypto ? `${fmtUsd(t.usd)} + ${crypto}` : fmtUsd(t.usd);
 }
 
 const STAGE_LABEL = { 1: "Pending", 2: "Confirmed", 3: "Allocated", 4: "Transferred", 5: "Completed" };

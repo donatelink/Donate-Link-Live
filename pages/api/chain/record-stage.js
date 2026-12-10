@@ -1,11 +1,12 @@
-// Saves a Stage 4 or 5 proof of a Polygon donation on the DonationRegistry
-// contract. The browser calls this right after the NGO (or an admin) advances
+// Saves a Stage 4 or 5 proof of a crypto donation on the DonationRegistry
+// contract of the chain it was paid on (Polygon Amoy or Ethereum Sepolia). The browser calls this right after the NGO (or an admin) advances
 // the stage; the server signs with the stage-updater wallet, so the NGO never
 // needs MetaMask or gas. What goes on-chain is the keccak256 fingerprint of the
 // proof file: anyone holding the file can re-hash it and compare.
 import { Contract, JsonRpcProvider, Wallet, ZeroHash, keccak256 } from "ethers";
 import registryArtifact from "@/utils/contract/DonationRegistry.json";
-import { AMOY, CONTRACT_ADDRESS } from "@/utils/chain";
+import { getChain } from "@/utils/chain";
+import { chainOf } from "@/utils/amount";
 import { getAdminClient, getCaller } from "@/utils/stripeServer";
 
 export const config = { maxDuration: 60 };
@@ -18,10 +19,8 @@ export default async function handler(req, res) {
   }
 
   const key = process.env.STAGE_UPDATER_PRIVATE_KEY;
-  if (!key || !CONTRACT_ADDRESS) {
-    return res
-      .status(500)
-      .json({ error: "Server not configured: add STAGE_UPDATER_PRIVATE_KEY and the contract address." });
+  if (!key) {
+    return res.status(500).json({ error: "Server not configured: add STAGE_UPDATER_PRIVATE_KEY." });
   }
 
   let admin;
@@ -50,12 +49,17 @@ export default async function handler(req, res) {
 
   const { data: donation } = await admin
     .from("donations")
-    .select("id, ngo_id, onchain_donation_id, onchain_status")
+    .select("id, ngo_id, onchain_donation_id, onchain_status, payment_method, chain")
     .eq("id", update.donation_id)
     .maybeSingle();
   if (!donation) return res.status(404).json({ error: "Donation not found" });
-  if (!donation.onchain_donation_id || donation.onchain_status !== "confirmed") {
-    return res.status(400).json({ error: "This donation was not paid on Polygon." });
+  const chainKey = chainOf(donation);
+  if (!chainKey || donation.onchain_donation_id == null || donation.onchain_status !== "confirmed") {
+    return res.status(400).json({ error: "This donation was not paid on-chain." });
+  }
+  const chain = getChain(chainKey);
+  if (!chain.contractAddress) {
+    return res.status(500).json({ error: `Server not configured: no ${chain.label} contract address.` });
   }
 
   // Only the NGO that owns the donation, or an admin, may anchor its proof.
@@ -81,9 +85,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const provider = new JsonRpcProvider(AMOY.rpcUrls[0], AMOY.chainId);
+    const provider = new JsonRpcProvider(chain.rpcUrls[0], chain.chainId);
     const wallet = new Wallet(key.startsWith("0x") ? key : `0x${key}`, provider);
-    const registry = new Contract(CONTRACT_ADDRESS, registryArtifact.abi, wallet);
+    const registry = new Contract(chain.contractAddress, registryArtifact.abi, wallet);
     const tx = await registry.recordStage(donation.onchain_donation_id, update.stage, proofHash);
     const receipt = await tx.wait(1);
 

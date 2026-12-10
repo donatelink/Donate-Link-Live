@@ -9,7 +9,7 @@ import { AssignPayoutModal, assignable, openRequests, payoutTotals } from "@/com
 import StageAdvanceModal from "@/components/StageAdvanceModal";
 import Pagination, { usePaged } from "@/components/Pagination";
 import supabase from "@/utils/supabase";
-import { AmountText, fmtPol, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
+import { AmountText, fmtCryptoTotals, fmtUsd, isFailed, splitTotals } from "@/utils/amount";
 
 const STAGE_LABELS = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -540,7 +540,7 @@ function DonationsView({
         <StatCard
           label="Total Raised"
           value={fmtUsd(totalRaised.usd)}
-          sub={totalRaised.pol > 0 ? `+ ${fmtPol(totalRaised.pol)} on Polygon` : null}
+          sub={fmtCryptoTotals(totalRaised) ? `+ ${fmtCryptoTotals(totalRaised)} on-chain` : null}
         />
         <StatCard label="Donations" value={donations.length} />
         <StatCard label="Payouts" value={`${payoutCount} · $${payoutCommitted}`} />
@@ -1028,10 +1028,10 @@ function PaymentMethodsView({ ngo, onSaved, readOnly }) {
       <section className="rounded-2xl border border-zinc-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-zinc-900">⛓️ Polygon (crypto)</h2>
+            <h2 className="text-base font-semibold text-zinc-900">⛓️ Crypto (Polygon &amp; Ethereum)</h2>
             <p className="mt-1 text-sm text-zinc-600">
-              Donors pay from MetaMask; the smart contract records the donation on-chain and sends 100%
-              to this wallet. No platform fee.
+              Donors pay from MetaMask in POL or ETH; the smart contract records the donation on-chain
+              and sends 100% to this wallet. No platform fee. One address works on both networks.
             </p>
           </div>
           <span
@@ -1039,11 +1039,11 @@ function PaymentMethodsView({ ngo, onSaved, readOnly }) {
               walletOn ? "bg-emerald-100 text-emerald-700" : "bg-zinc-100 text-zinc-600"
             }`}
           >
-            {walletOn ? "✓ Accepting POL" : "No wallet"}
+            {walletOn ? "✓ Accepting POL & ETH" : "No wallet"}
           </span>
         </div>
         <label htmlFor="pm_wallet" className="mt-4 block text-sm font-medium text-zinc-700">
-          Payout wallet address
+          Wallet for Polygon &amp; Ethereum donations
         </label>
         {readOnly ? (
           <p className="mt-1 break-all rounded-lg bg-zinc-50 px-3 py-2 font-mono text-sm text-zinc-800">
@@ -1071,7 +1071,7 @@ function PaymentMethodsView({ ngo, onSaved, readOnly }) {
         )}
         <p className="mt-2 text-xs text-zinc-500">
           <strong>Double-check it:</strong> crypto sent to a wrong address cannot be recovered.
-          Network: Polygon Amoy (testnet).
+          Networks: Polygon Amoy and Ethereum Sepolia (testnets).
         </p>
       </section>
 

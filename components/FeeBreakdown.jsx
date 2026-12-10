@@ -1,16 +1,17 @@
-import { POL_USD_RATE, fmtPol, fmtUsd, usdToPol } from "@/utils/amount";
+import { COINS, POL_USD_RATE, fmtCoin, fmtUsd, usdToCoin, usdToPol } from "@/utils/amount";
 
 // The demo rate lives in utils/amount.js; re-exported for older imports.
 export { POL_USD_RATE, usdToPol };
 export const IS_TESTNET = true;
 
-// Rough gas cost of a donate() call on Amoy, in POL. Amoy gas is effectively free.
-const ESTIMATED_GAS_POL = 0.005;
+// Rough gas cost of a donate() call, in the chain's own coin. Amoy gas is
+// effectively free; Sepolia gas is small but real.
+const ESTIMATED_GAS = { polygon: 0.005, ethereum: 0.0005 };
 
 const PAYMENT_FEES = {
   stripe: { label: "Card (Stripe)", percent: 0.029, flat: 0.3, network: "Stripe → NGO account", onchain: false },
   polygon: { label: "POL on Polygon Amoy", percent: 0, flat: 0, network: "Polygon Amoy", onchain: true },
-  ethereum: { label: "Ethereum", percent: 0, flat: 0, network: "Ethereum", onchain: false },
+  ethereum: { label: "ETH on Ethereum Sepolia", percent: 0, flat: 0, network: "Ethereum Sepolia", onchain: true },
 };
 
 // The donor pays the card processing fee on top of the donation, so the NGO
@@ -21,6 +22,7 @@ export function calculateFees(amount, method) {
   const f = PAYMENT_FEES[method];
   const total = f.percent || f.flat ? Math.ceil(((amount + f.flat) / (1 - f.percent)) * 100) / 100 : amount;
   const processing = Math.round((total - amount) * 100) / 100;
+  const amountCoin = f.onchain ? usdToCoin(amount, method) : null;
   return {
     processing,
     total,
@@ -28,17 +30,19 @@ export function calculateFees(amount, method) {
     network: f.network,
     label: f.label,
     onchain: f.onchain,
-    amountPol: f.onchain ? usdToPol(amount) : null,
-    gasPol: f.onchain ? ESTIMATED_GAS_POL : null,
+    amountCoin,
+    amountPol: method === "polygon" ? amountCoin : null,
+    gas: f.onchain ? ESTIMATED_GAS[method] : null,
   };
 }
 
 export default function FeeBreakdown({ amount, method }) {
   if (!amount || amount <= 0) return null;
-  const { processing, total, ngoReceives, network, label, onchain, amountPol, gasPol } = calculateFees(
+  const { processing, total, ngoReceives, network, label, onchain, amountCoin, gas } = calculateFees(
     amount,
     method
   );
+  const coin = onchain ? COINS[method] : null;
 
   return (
     <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
@@ -51,13 +55,13 @@ export default function FeeBreakdown({ amount, method }) {
       <dl className="space-y-2 text-sm">
         {onchain ? (
           <>
-            <Row label="Donation amount" value={fmtPol(amountPol)} />
+            <Row label="Donation amount" value={fmtCoin(amountCoin, method)} />
             <Row label="Value in USD" value={`≈ ${fmtUsd(amount)}`} muted />
-            <Row label="Estimated gas" value={`~${gasPol} POL`} muted />
-            <Row label="Platform fee" value="0 POL" muted />
+            <Row label="Estimated gas" value={`~${gas} ${coin.symbol}`} muted />
+            <Row label="Platform fee" value={`0 ${coin.symbol}`} muted />
             <Row label="Network" value={network} muted />
             <div className="border-t border-emerald-200 pt-2">
-              <Row label="NGO receives" value={`${fmtPol(amountPol)} (100%)`} bold />
+              <Row label="NGO receives" value={`${fmtCoin(amountCoin, method)} (100%)`} bold />
             </div>
           </>
         ) : (
@@ -84,8 +88,8 @@ export default function FeeBreakdown({ amount, method }) {
           {IS_TESTNET && (
             <>
               {" "}
-              Testnet demo at a fixed rate of ${POL_USD_RATE.toFixed(2)}/POL; Amoy POL has no real
-              value.
+              Testnet demo at a fixed rate of ${coin.rate.toLocaleString("en-US", { minimumFractionDigits: 2 })}/
+              {coin.symbol}; testnet {coin.symbol} has no real value.
             </>
           )}
         </p>

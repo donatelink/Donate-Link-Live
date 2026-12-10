@@ -2,11 +2,12 @@
   "name": "donatelink-contracts",
   "version": "1.0.0",
   "private": true,
-  "description": "DonateLink smart contracts — on-chain donation registry (Polygon Amoy)",
+  "description": "DonateLink smart contracts — on-chain donation registry (Polygon Amoy + Ethereum Sepolia)",
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",
     "deploy:amoy": "hardhat run scripts/deploy.js --network amoy",
+    "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
     "deploy:local": "hardhat run scripts/deploy.js"
   },
   "devDependencies": {

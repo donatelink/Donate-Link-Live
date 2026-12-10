@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { PayoutRows, savePayouts, validateRows } from "@/components/PayoutEditor";
 import supabase from "@/utils/supabase";
-import { donationAmount } from "@/utils/amount";
+import { COINS, chainOf, donationAmount } from "@/utils/amount";
 
 const STAGES = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -42,7 +42,7 @@ export default function StageAdvanceModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [rows, setRows] = useState([]);
-  // "" | "saving" | "failed" — progress of the on-chain proof for Polygon donations.
+  // "" | "saving" | "failed" — progress of the on-chain proof for crypto donations.
   const [chainState, setChainState] = useState("");
 
   useEffect(() => {
@@ -173,7 +173,7 @@ export default function StageAdvanceModal({
         return;
       }
 
-      // Polygon donations: also save the Stage 4/5 proof on the blockchain.
+      // Crypto donations: also save the Stage 4/5 proof on the blockchain.
       // The stage itself is already saved, so a failure here only warns.
       if (record.onchain_donation_id && (nextStage === 4 || nextStage === 5) && inserted?.id) {
         setChainState("saving");
@@ -273,8 +273,8 @@ export default function StageAdvanceModal({
 
           {!isBeneficiary && record.onchain_donation_id && (nextStage === 4 || nextStage === 5) && (
             <p className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-800">
-              ⛓️ This was a Polygon donation. A fingerprint of the proof will also be saved on the
-              blockchain, so the donor can check it was never changed.
+              ⛓️ This was a {COINS[chainOf(record)]?.name || "crypto"} donation. A fingerprint of the
+              proof will also be saved on the blockchain, so the donor can check it was never changed.
             </p>
           )}
 

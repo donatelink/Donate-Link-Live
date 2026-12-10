@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import supabase from "@/utils/supabase";
-import { explorerTxUrl } from "@/utils/chain";
-import { donationAmount } from "@/utils/amount";
+import { explorerTxUrl, getChain } from "@/utils/chain";
+import { chainOf, donationAmount } from "@/utils/amount";
 
 const STAGES = [
   { num: 1, emoji: "⏳", title: "Pending", desc: "Donation initiated" },
@@ -271,16 +271,16 @@ export default function TrackDonation() {
                       )}
                       <div className="flex flex-wrap justify-between gap-2">
                         <dt className="text-zinc-500">Network</dt>
-                        <dd className="text-zinc-800">Polygon Amoy</dd>
+                        <dd className="text-zinc-800">{getChain(chainOf(donation)).label}</dd>
                       </div>
                     </dl>
                     <a
-                      href={explorerTxUrl(donation.tx_hash)}
+                      href={explorerTxUrl(donation.tx_hash, chainOf(donation))}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-3 inline-block text-xs font-semibold text-emerald-700 underline hover:text-emerald-800"
                     >
-                      Verify on PolygonScan →
+                      Verify on {getChain(chainOf(donation)).explorerName} →
                     </a>
                   </div>
                 )}
@@ -447,12 +447,13 @@ export default function TrackDonation() {
                               {update.chain_tx_hash && (
                                 <div className="mt-2 rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-violet-800">
                                   <a
-                                    href={explorerTxUrl(update.chain_tx_hash)}
+                                    href={explorerTxUrl(update.chain_tx_hash, chainOf(donation))}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="font-semibold underline"
                                   >
-                                    ⛓️ Proof saved on blockchain — view on PolygonScan ↗
+                                    ⛓️ Proof saved on blockchain — view on{" "}
+                                    {getChain(chainOf(donation)).explorerName} ↗
                                   </a>
                                   {update.proof_hash && !/^0x0+$/.test(update.proof_hash) && (
                                     <p className="mt-1 break-all font-mono text-[11px] text-violet-600">

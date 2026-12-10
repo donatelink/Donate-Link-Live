@@ -1,24 +1,53 @@
 // One place that decides how a donation's amount is shown.
 //
 // donations.amount is always the USD value (campaign goals, splits and Stripe all
-// work in USD). A Polygon donation was paid in POL, so we show POL first and the
-// USD value second. Amoy POL has no market price, so a fixed demo rate converts
-// between the two; mainnet would read a live Chainlink POL/USD feed instead.
+// work in USD). A crypto donation was paid in POL or ETH, so we show that coin
+// first and the USD value second. Testnet coins have no market price, so a fixed
+// demo rate converts between the two; mainnet would read a live Chainlink feed.
 export const POL_USD_RATE = 0.4;
+export const ETH_USD_RATE = 2000;
+
+// The two on-chain rails. Keys match donations.payment_method.
+export const COINS = {
+  polygon: { symbol: "POL", rate: POL_USD_RATE, digits: 4, name: "Polygon" },
+  ethereum: { symbol: "ETH", rate: ETH_USD_RATE, digits: 6, name: "Ethereum" },
+};
+
+// Ethereum is offered only once its Sepolia contract address is configured.
+const ETHEREUM_READY = Boolean(process.env.NEXT_PUBLIC_SEPOLIA_CONTRACT_ADDRESS);
+
+export function usdToCoin(usd, key) {
+  return Number(usd) / COINS[key].rate;
+}
+
+export function coinToUsd(coin, key) {
+  return Number(coin) * COINS[key].rate;
+}
 
 export function usdToPol(usd) {
-  return Number(usd) / POL_USD_RATE;
+  return usdToCoin(usd, "polygon");
 }
 
 export function polToUsd(pol) {
-  return Number(pol) * POL_USD_RATE;
+  return coinToUsd(pol, "polygon");
 }
 
 export function isPolygon(d) {
   return d?.payment_method === "polygon" || d?.chain === "polygon-amoy";
 }
 
-// A Polygon payment that never reached the chain. It never happened, so it is
+export function isEthereum(d) {
+  return d?.payment_method === "ethereum" || d?.chain === "sepolia";
+}
+
+// "polygon" | "ethereum" for a crypto donation, null for a card donation.
+export function chainOf(d) {
+  if (isEthereum(d)) return "ethereum";
+  if (isPolygon(d)) return "polygon";
+  return null;
+}
+
+// A crypto payment that never reached the chain. It never happened, so it is
 // hidden from lists and left out of totals.
 export function isFailed(d) {
   return d?.onchain_status === "failed";
@@ -33,8 +62,17 @@ function trim(n, digits) {
   return String(Number(Number(n).toFixed(digits)));
 }
 
+export function fmtCoin(amount, key) {
+  const c = COINS[key];
+  return `${trim(amount, c.digits)} ${c.symbol}`;
+}
+
 export function fmtPol(pol) {
-  return `${trim(pol, 4)} POL`;
+  return fmtCoin(pol, "polygon");
+}
+
+export function fmtEth(eth) {
+  return fmtCoin(eth, "ethereum");
 }
 
 export function fmtUsd(usd) {
@@ -43,30 +81,46 @@ export function fmtUsd(usd) {
   return `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
-// { main: "0.025 POL", sub: "≈ $0.01" } for Polygon, { main: "$10", sub: null } for card.
+// { main: "0.025 POL", sub: "≈ $0.01" } for crypto, { main: "$10", sub: null } for card.
 export function donationAmount(d) {
-  if (isPolygon(d)) {
-    return { main: fmtPol(usdToPol(d.amount)), sub: `≈ ${fmtUsd(d.amount)}` };
+  const key = chainOf(d);
+  if (key) {
+    return { main: fmtCoin(usdToCoin(d.amount, key), key), sub: `≈ ${fmtUsd(d.amount)}` };
   }
   return { main: fmtUsd(d.amount), sub: null };
 }
 
-// Card money and POL are kept apart, because adding them together is meaningless.
+// Card money, POL and ETH are kept apart, because adding them together is meaningless.
 export function splitTotals(list) {
   let usd = 0;
   let pol = 0;
+  let eth = 0;
   for (const d of list || []) {
     if (!isReceived(d)) continue;
-    if (isPolygon(d)) pol += usdToPol(d.amount);
+    const key = chainOf(d);
+    if (key === "polygon") pol += usdToCoin(d.amount, key);
+    else if (key === "ethereum") eth += usdToCoin(d.amount, key);
     else usd += Number(d.amount) || 0;
   }
-  return { usd, pol };
+  return { usd, pol, eth };
 }
 
-// Which payment methods an NGO has actually set up.
+// "0.025 POL + 0.001 ETH", only the coins that have something; "" when none.
+export function fmtCryptoTotals(t) {
+  const parts = [];
+  if (t?.pol > 0) parts.push(fmtPol(t.pol));
+  if (t?.eth > 0) parts.push(fmtEth(t.eth));
+  return parts.join(" + ");
+}
+
+// Which payment methods an NGO has actually set up. One wallet address works on
+// both Polygon and Ethereum, because both are EVM chains.
 export function ngoMethods(ngo) {
   const methods = [];
-  if (ngo?.wallet_address) methods.push("polygon");
+  if (ngo?.wallet_address) {
+    methods.push("polygon");
+    if (ETHEREUM_READY) methods.push("ethereum");
+  }
   if (ngo?.stripe_charges_enabled) methods.push("stripe");
   return methods;
 }
