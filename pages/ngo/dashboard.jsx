@@ -6,8 +6,9 @@ import NotificationBell from "@/components/NotificationBell";
 import { AssignPayoutModal, assignable, openRequests, payoutTotals } from "@/components/PayoutEditor";
 import StageAdvanceModal from "@/components/StageAdvanceModal";
 import Pagination, { usePaged } from "@/components/Pagination";
+import PaymentCards from "@/components/PaymentCards";
 import supabase from "@/utils/supabase";
-import { AmountText, TotalsRows, isFailed, splitTotals } from "@/utils/amount";
+import { AmountText, fmtUsd, isFailed } from "@/utils/amount";
 
 const STAGE_LABELS = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -245,8 +246,6 @@ export default function NgoDashboard({ adminNgoId = null }) {
     }
   }
 
-  // Only money that arrived (Stage 2+), with card dollars and POL kept apart.
-  const totalRaised = splitTotals(donations);
   const completed = donations.filter((d) => d.stage === 5).length;
   const pendingReqCount = requests.filter((r) => r.status === "pending").length;
   const totals = payoutTotals(payouts);
@@ -380,7 +379,6 @@ export default function NgoDashboard({ adminNgoId = null }) {
                 totals={totals}
                 leftToGive={leftToGive}
                 onAssign={setAssignRec}
-                totalRaised={totalRaised}
                 completed={completed}
                 readOnly={readOnly}
               />
@@ -409,8 +407,17 @@ function DashboardSkeleton() {
       <div className="h-9 w-72 rounded-lg bg-zinc-200" />
 
       {/* stat cards */}
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        {[0, 1, 2, 3].map((i) => (
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="rounded-2xl border border-zinc-200 bg-white p-5">
+            <div className="h-10 w-10 rounded-xl bg-zinc-200" />
+            <div className="mt-5 h-8 w-32 rounded bg-zinc-200" />
+            <div className="mt-4 h-4 w-full rounded bg-zinc-100" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        {[0, 1, 2].map((i) => (
           <div key={i} className="rounded-2xl border border-zinc-200 bg-white p-4">
             <div className="h-3 w-20 rounded bg-zinc-200" />
             <div className="mt-3 h-6 w-16 rounded bg-zinc-200" />
@@ -449,7 +456,6 @@ function DonationsView({
   totals,
   leftToGive,
   onAssign,
-  totalRaised,
   completed,
   readOnly,
 }) {
@@ -467,6 +473,15 @@ function DonationsView({
     .filter((r) => r._kind === "beneficiary")
     .reduce((s, r) => s + Number(r.amount), 0);
 
+  // This month's share, shown under the totals.
+  const now = new Date();
+  const monthName = now.toLocaleString("default", { month: "long" });
+  const monthDonations = donations.filter((d) => {
+    const dt = new Date(d.created_at);
+    return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
+  });
+  const monthCompleted = monthDonations.filter((d) => d.stage === 5).length;
+
   return (
     <>
       <p className="mt-1 text-sm text-zinc-600">
@@ -474,13 +489,21 @@ function DonationsView({
         verified beneficiaries — all on the same 5-stage flow.
       </p>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <StatCard label="Total Raised">
-          <TotalsRows totals={totalRaised} />
-        </StatCard>
-        <StatCard label="Donations" value={donations.length} />
-        <StatCard label="Payouts" value={`${payoutCount} · $${payoutCommitted}`} />
-        <StatCard label="Completed" value={completed} accent />
+      <h2 className="mb-3 mt-6 text-base font-semibold text-zinc-900">Total raised</h2>
+      <PaymentCards donations={donations} monthDonations={monthDonations} monthLabel={monthName} />
+
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <StatCard
+          label="Donations"
+          value={donations.length}
+          sub={`+${monthDonations.length} in ${monthName}`}
+        />
+        <StatCard
+          label="Payouts"
+          value={fmtUsd(payoutCommitted)}
+          sub={`${payoutCount} beneficiary request${payoutCount === 1 ? "" : "s"}`}
+        />
+        <StatCard label="Completed" value={completed} accent sub={`+${monthCompleted} in ${monthName}`} />
       </div>
 
       <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5">
@@ -830,7 +853,7 @@ function StatCard({ label, value, sub, accent, children }) {
         {value}
       </div>
       )}
-      {sub && <div className="mt-1 text-sm font-semibold text-violet-700">{sub}</div>}
+      {sub && <div className="mt-1 text-xs text-zinc-500">{sub}</div>}
     </div>
   );
 }
