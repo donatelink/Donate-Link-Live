@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import StageAdvanceModal from "@/components/StageAdvanceModal";
+import PaymentCards from "@/components/PaymentCards";
 import DashboardSidebar, { ADMIN_MENU } from "@/components/DashboardSidebar";
 import supabase from "@/utils/supabase";
 import useRequireAdmin from "@/hooks/useRequireAdmin";
@@ -220,7 +221,6 @@ function AdminDashboardContent() {
   for (const d of Object.values(donorMap)) d.totalText = fmtSplit(splitTotals(d.list));
   const donors = Object.values(donorMap).sort((a, b) => b.total - a.total);
 
-  const totalVolume = fmtSplit(splitTotals(donations));
 
   // Derived: beneficiary directory aggregated from requests
   const beneficiaryMap = {};
@@ -296,7 +296,6 @@ function AdminDashboardContent() {
                     donations={donations}
                     ngoStats={ngoStats}
                     pendingCount={pendingCount}
-                    totalVolume={totalVolume}
                     approve={approve}
                     reject={reject}
                     actingId={actingId}
@@ -349,8 +348,8 @@ function AdminDashboardContent() {
 function DashboardSkeleton() {
   return (
     <div className="mt-6 animate-pulse">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="rounded-2xl border border-zinc-200 bg-white p-4">
             <div className="h-3 w-16 rounded bg-zinc-200" />
             <div className="mt-3 h-6 w-12 rounded bg-zinc-200" />
@@ -380,7 +379,19 @@ function DashboardSkeleton() {
 }
 
 /* ---------- Overview ---------- */
-function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, approve, reject, actingId }) {
+// Card money on top, coins in small text under it.
+function SplitAmount({ totals }) {
+  const crypto = fmtCryptoTotals(totals).replaceAll(" + ", " · ");
+  const main = totals.usd > 0 || !crypto ? fmtUsd(totals.usd) : crypto;
+  return (
+    <div className="shrink-0 text-right">
+      <div className="font-bold text-zinc-900">{main}</div>
+      {crypto && main !== crypto && <div className="text-xs text-zinc-500">{crypto}</div>}
+    </div>
+  );
+}
+
+function OverviewView({ ngos, donations, ngoStats, pendingCount, approve, reject, actingId }) {
   const approved = ngos.filter((n) => n.status === "approved").length;
   const completed = donations.filter((d) => d.stage === 5).length;
 
@@ -390,9 +401,8 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
     const dt = new Date(d.created_at);
     return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
   });
-  const monthVolume = fmtSplit(splitTotals(monthDonations));
   const monthCompleted = monthDonations.filter((d) => d.stage === 5).length;
-  const monthName = now.toLocaleString("default", { month: "long", year: "numeric" });
+  const monthName = now.toLocaleString("default", { month: "long" });
 
   // Pending NGO approvals
   const pendingNgos = ngos.filter((n) => n.status === "pending");
@@ -405,36 +415,25 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard label="Total NGOs" value={ngos.length} />
-        <StatCard label="Pending" value={pendingCount} accent="amber" />
         <StatCard label="Approved NGOs" value={approved} />
-        <StatCard label="Donations" value={donations.length} />
-        <StatCard label="Completed" value={completed} accent="emerald" />
-        <StatCard label="Total Volume" value={totalVolume} />
+        <StatCard label="Pending" value={pendingCount} accent="amber" />
+        <StatCard
+          label="Donations"
+          value={donations.length}
+          sub={`+${monthDonations.length} in ${monthName}`}
+        />
+        <StatCard
+          label="Completed"
+          value={completed}
+          accent="emerald"
+          sub={`+${monthCompleted} in ${monthName}`}
+        />
       </div>
 
-      {/* This Month snapshot */}
-      <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-zinc-900">This Month</h2>
-          <span className="text-xs text-zinc-500">{monthName}</span>
-        </div>
-        <div className="mt-4 grid grid-cols-3 gap-4">
-          <div>
-            <div className="text-2xl font-bold text-zinc-900">{monthDonations.length}</div>
-            <div className="text-xs text-zinc-500">Donations</div>
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-zinc-900">{monthVolume}</div>
-            <div className="text-xs text-zinc-500">Volume</div>
-          </div>
-          <div>
-            <div className="text-2xl font-bold text-emerald-600">{monthCompleted}</div>
-            <div className="text-xs text-zinc-500">Completed</div>
-          </div>
-        </div>
-      </div>
+      <h2 className="mb-3 mt-8 text-base font-semibold text-zinc-900">Money received</h2>
+      <PaymentCards donations={donations} monthDonations={monthDonations} monthLabel={monthName} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {/* Pending NGO Approvals */}
@@ -496,10 +495,10 @@ function OverviewView({ ngos, donations, ngoStats, pendingCount, totalVolume, ap
                     </span>
                     <div className="min-w-0">
                       <div className="truncate font-medium text-zinc-900">{n.org_name}</div>
-                      <div className="text-xs text-zinc-500">{n.donCount} donations</div>
+                      <div className="text-xs text-zinc-500">{n.donCount} donation{n.donCount === 1 ? "" : "s"}</div>
                     </div>
                   </div>
-                  <span className="shrink-0 font-bold text-zinc-900">{fmtSplit(n.raisedSplit)}</span>
+                  <SplitAmount totals={n.raisedSplit} />
                 </li>
               ))}
             </ol>
@@ -1034,7 +1033,7 @@ function Detail({ label, value }) {
   );
 }
 
-function StatCard({ label, value, accent }) {
+function StatCard({ label, value, accent, sub }) {
   const color =
     accent === "emerald"
       ? "text-emerald-600"
@@ -1045,6 +1044,7 @@ function StatCard({ label, value, accent }) {
     <div className="rounded-2xl border border-zinc-200 bg-white p-4">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
       <div className={`mt-2 text-xl font-bold sm:text-2xl ${color}`}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-zinc-500">{sub}</div>}
     </div>
   );
 }
