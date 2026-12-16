@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
 import DonationModal from "@/components/DonationModal";
 import Pagination, { usePaged } from "@/components/Pagination";
+import PaymentCards from "@/components/PaymentCards";
 import RatingModal from "@/components/RatingModal";
 import ReviewsModal from "@/components/ReviewsModal";
 import StarRating from "@/components/StarRating";
 import DashboardTopBar from "@/components/DashboardTopBar";
 import supabase from "@/utils/supabase";
-import { AmountText, TotalsRows, acceptsDonations, isFailed, splitTotals } from "@/utils/amount";
+import { AmountText, acceptsDonations, isFailed } from "@/utils/amount";
 
 const STAGES = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -106,9 +107,16 @@ export default function DonorDashboard() {
     setDonations((data || []).filter((d) => !isFailed(d)));
   }
 
-  // Card dollars and POL are different currencies, so they are totalled apart.
-  const totals = splitTotals(donations);
   const completed = donations.filter((d) => d.stage === 5).length;
+
+  // This month's share, shown under the totals.
+  const now = new Date();
+  const monthName = now.toLocaleString("default", { month: "long" });
+  const monthDonations = donations.filter((d) => {
+    const dt = new Date(d.created_at);
+    return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
+  });
+  const monthCompleted = monthDonations.filter((d) => d.stage === 5).length;
 
   // Build per-NGO rating stats and user's own rating
   const statsByNgo = {};
@@ -200,12 +208,16 @@ export default function DonorDashboard() {
 
           {!loading && (
             <>
-              <div className="mt-6 grid gap-3 sm:grid-cols-3 sm:gap-4">
-                <StatCard label="Total Donated">
-                  <TotalsRows totals={totals} />
-                </StatCard>
-                <StatCard label="Donations" value={donations.length} />
-                <StatCard label="Completed" value={completed} accent />
+              <h2 className="mb-3 mt-6 text-base font-semibold text-zinc-900">Total donated</h2>
+              <PaymentCards donations={donations} monthDonations={monthDonations} monthLabel={monthName} />
+
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
+                <StatCard
+                  label="Donations"
+                  value={donations.length}
+                  sub={`+${monthDonations.length} in ${monthName}`}
+                />
+                <StatCard label="Completed" value={completed} accent sub={`+${monthCompleted} in ${monthName}`} />
               </div>
 
               {/* Browse NGOs */}
@@ -399,8 +411,17 @@ export default function DonorDashboard() {
 function DashboardSkeleton() {
   return (
     <div className="mt-6 animate-pulse">
-      <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="grid gap-4 md:grid-cols-3">
         {[0, 1, 2].map((i) => (
+          <div key={i} className="rounded-2xl border border-zinc-200 bg-white p-5">
+            <div className="h-10 w-10 rounded-xl bg-zinc-200" />
+            <div className="mt-5 h-8 w-32 rounded bg-zinc-200" />
+            <div className="mt-4 h-4 w-full rounded bg-zinc-100" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
+        {[0, 1].map((i) => (
           <div key={i} className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
             <div className="h-3 w-24 rounded bg-zinc-200" />
             <div className="mt-3 h-7 w-20 rounded bg-zinc-200" />
@@ -427,11 +448,10 @@ function DashboardSkeleton() {
   );
 }
 
-function StatCard({ label, value, sub, accent, children }) {
+function StatCard({ label, value, sub, accent }) {
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
       <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
-      {children || (
       <div
         className={`mt-2 text-2xl font-bold sm:text-3xl ${
           accent ? "text-emerald-600" : "text-zinc-900"
@@ -439,8 +459,7 @@ function StatCard({ label, value, sub, accent, children }) {
       >
         {value}
       </div>
-      )}
-      {sub && <div className="mt-1 text-sm font-semibold text-violet-700">{sub}</div>}
+      {sub && <div className="mt-1 text-xs text-zinc-500">{sub}</div>}
     </div>
   );
 }
