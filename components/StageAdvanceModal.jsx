@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ContactNumbers, { filledContacts, validateContacts } from "@/components/ContactNumbers";
 import { PayoutRows, savePayouts, validateRows } from "@/components/PayoutEditor";
 import supabase from "@/utils/supabase";
 import { COINS, chainOf, donationAmount } from "@/utils/amount";
@@ -24,6 +25,11 @@ const PROOF_LABEL = {
   4: "Proof of transfer (bank slip / transaction receipt)",
   5: "Proof of delivery (photo or document)",
 };
+// Notes filled in for the NGO when a donation moves to that stage (still editable).
+const DEFAULT_DONATION_NOTE = {
+  3: "Payment Received",
+};
+
 function proofLabelFor(stage) {
   return PROOF_LABEL[stage] || "Proof of impact";
 }
@@ -42,19 +48,43 @@ export default function StageAdvanceModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [rows, setRows] = useState([]);
+  const [contacts, setContacts] = useState([""]);
   // "" | "saving" | "failed" — progress of the on-chain proof for crypto donations.
   const [chainState, setChainState] = useState("");
 
   useEffect(() => {
     if (open) {
-      setNote("");
+      setNote((kind === "donation" && DEFAULT_DONATION_NOTE[record?.stage + 1]) || "");
       setFile(null);
       setSaving(false);
       setErrorMsg("");
       setRows([]);
+      setContacts([""]);
       setChainState("");
     }
-  }, [open]);
+  }, [open, kind, record?.id, record?.stage]);
+
+  // Stage 5 starts with the contact numbers already given at Stage 4.
+  useEffect(() => {
+    if (!open || kind !== "donation" || record?.stage !== 4) return;
+    let active = true;
+    (async () => {
+      const { data } = await supabase
+        .from("donation_updates")
+        .select("beneficiary_contacts")
+        .eq("donation_id", record.id)
+        .eq("stage", 4)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const saved = data?.[0]?.beneficiary_contacts;
+      if (active && saved?.length) {
+        setContacts((typed) => (typed.some(Boolean) ? typed : saved));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [open, kind, record?.id, record?.stage]);
 
   if (!open || !record) return null;
 
@@ -67,12 +97,22 @@ export default function StageAdvanceModal({
   const givesToBeneficiaries = !isBeneficiary && nextStage === 4 && rows.length > 0;
   const proofRequired = (nextStage === 4 || nextStage === 5) && !givesToBeneficiaries;
 
+  // Proof sent to a donor must say how to reach the beneficiary.
+  const contactsRequired = !isBeneficiary && (nextStage === 4 || nextStage === 5);
+
   async function handleSave() {
     setErrorMsg("");
 
     if (proofRequired && !file) {
       setErrorMsg("Please attach the required proof to advance to this stage.");
       return;
+    }
+    if (contactsRequired) {
+      const problem = validateContacts(contacts);
+      if (problem) {
+        setErrorMsg(problem);
+        return;
+      }
     }
     if (givesToBeneficiaries) {
       const problem = validateRows(rows, payoutLeft, payoutOptions);
@@ -149,6 +189,7 @@ export default function StageAdvanceModal({
           stage: nextStage,
           note: note.trim() || null,
           proof_url: proofUrl,
+          ...(contactsRequired && { beneficiary_contacts: filledContacts(contacts) }),
         })
         .select("id")
         .single();
@@ -222,7 +263,7 @@ export default function StageAdvanceModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+        className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="border-b border-zinc-200 px-6 py-4">
@@ -245,7 +286,7 @@ export default function StageAdvanceModal({
           </p>
         </div>
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
           {errorMsg && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {errorMsg}
@@ -295,6 +336,8 @@ export default function StageAdvanceModal({
               className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-black focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
             />
           </div>
+
+          {contactsRequired && <ContactNumbers numbers={contacts} setNumbers={setContacts} />}
 
           {!isBeneficiary && nextStage === 4 && (
             <div>

@@ -411,7 +411,10 @@ export default function TrackDonation() {
                               )}
                             </div>
                           )}
-                          {update && (update.note || update.proof_url || update.chain_tx_hash) && (
+                          {update && (update.note ||
+                            update.proof_url ||
+                            update.chain_tx_hash ||
+                            update.beneficiary_contacts?.length > 0) && (
                             <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                               {update.note && (
                                 <p className="text-sm text-emerald-800">{update.note}</p>
@@ -439,6 +442,19 @@ export default function TrackDonation() {
                                     />
                                   </a>
                                 ))}
+                              {update.beneficiary_contacts?.length > 0 && (
+                                <p className="mt-2 text-sm text-emerald-800">
+                                  <span className="font-semibold">Beneficiary contact:</span>{" "}
+                                  {update.beneficiary_contacts.map((n, i) => (
+                                    <span key={n}>
+                                      {i > 0 && ", "}
+                                      <a href={`tel:${n}`} className="underline">
+                                        {n}
+                                      </a>
+                                    </span>
+                                  ))}
+                                </p>
+                              )}
                               {update.created_at && (
                                 <p className="mt-1 text-xs text-emerald-600">
                                   Updated {fmtDate(update.created_at)}

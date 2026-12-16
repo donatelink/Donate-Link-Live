@@ -6,7 +6,6 @@ import supabase from "@/utils/supabase";
 export const NGO_MENU = [
   { id: "donations", label: "Donations", icon: "💸" },
   { id: "requests", label: "Beneficiary Requests", icon: "🤝" },
-  { id: "campaigns", label: "Campaigns", icon: "📣" },
   { id: "payments", label: "Payment Methods", icon: "💳" },
 ];
 

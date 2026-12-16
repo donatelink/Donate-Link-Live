@@ -1,8 +1,6 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
-import CampaignModal from "@/components/CampaignModal";
-import CampaignProofModal from "@/components/CampaignProofModal";
 import DashboardSidebar, { NGO_MENU } from "@/components/DashboardSidebar";
 import NotificationBell from "@/components/NotificationBell";
 import { AssignPayoutModal, assignable, openRequests, payoutTotals } from "@/components/PayoutEditor";
@@ -114,12 +112,8 @@ export default function NgoDashboard({ adminNgoId = null }) {
   // The open tab lives in the URL (?view=payments), so a refresh — or Stripe
   // onboarding returning to ?view=payments — reopens the same tab.
   const view = MENU.some((m) => m.id === router.query.view) ? router.query.view : "donations";
-  const [campaigns, setCampaigns] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [assignRec, setAssignRec] = useState(null);
-  const [campaignOpen, setCampaignOpen] = useState(false);
-  const [editCampaign, setEditCampaign] = useState(null);
-  const [proofCampaign, setProofCampaign] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -171,7 +165,7 @@ export default function NgoDashboard({ adminNgoId = null }) {
       setNgo(ngoRow || null);
 
       if (ngoRow) {
-        const [donRes, reqRes, campRes, payRes] = await Promise.all([
+        const [donRes, reqRes, payRes] = await Promise.all([
           supabase
             .from("donations")
             .select("*")
@@ -182,18 +176,12 @@ export default function NgoDashboard({ adminNgoId = null }) {
             .select("*")
             .eq("ngo_id", ngoRow.id)
             .order("created_at", { ascending: false }),
-          supabase
-            .from("campaigns")
-            .select("*")
-            .eq("ngo_id", ngoRow.id)
-            .order("created_at", { ascending: false }),
           supabase.from("donation_payouts").select("*").eq("ngo_id", ngoRow.id),
         ]);
         if (active) {
           // A failed Polygon payment never happened, so the NGO never sees it.
           setDonations((donRes.data || []).filter((d) => !isFailed(d)));
           setPayouts(payRes.data || []);
-          setCampaigns(campRes.data || []);
           setRequests(reqRes.data || []);
           setProfiles(await fetchProfiles(reqRes.data || []));
         }
@@ -230,16 +218,6 @@ export default function NgoDashboard({ adminNgoId = null }) {
     setProfiles(await fetchProfiles(data || []));
   }
 
-  async function loadCampaigns() {
-    if (!ngo) return;
-    const { data } = await supabase
-      .from("campaigns")
-      .select("*")
-      .eq("ngo_id", ngo.id)
-      .order("created_at", { ascending: false });
-    setCampaigns(data || []);
-  }
-
   async function loadPayouts() {
     if (!ngo) return;
     const { data } = await supabase.from("donation_payouts").select("*").eq("ngo_id", ngo.id);
@@ -249,7 +227,6 @@ export default function NgoDashboard({ adminNgoId = null }) {
   function reloadAll() {
     loadDonations();
     loadRequests();
-    loadCampaigns();
     loadPayouts();
   }
 
@@ -302,27 +279,6 @@ export default function NgoDashboard({ adminNgoId = null }) {
         options={payoutOptions}
         onClose={() => setAssignRec(null)}
         onSaved={reloadAll}
-      />
-
-      <CampaignModal
-        open={campaignOpen}
-        campaign={editCampaign}
-        hasDonations={!!editCampaign && donations.some((d) => d.campaign_id === editCampaign.id)}
-        ngo={ngo}
-        onClose={() => {
-          setCampaignOpen(false);
-          setEditCampaign(null);
-        }}
-        onSaved={loadCampaigns}
-      />
-
-      <CampaignProofModal
-        open={!!proofCampaign}
-        campaign={proofCampaign}
-        ngo={ngo}
-        readOnly={readOnly}
-        onClose={() => setProofCampaign(null)}
-        onPublished={reloadAll}
       />
 
       <div className="min-h-screen bg-zinc-50 md:flex">
@@ -436,24 +392,6 @@ export default function NgoDashboard({ adminNgoId = null }) {
 
             {!loading && ngo && view === "payments" && (
               <PaymentMethodsView ngo={ngo} onSaved={(row) => setNgo(row)} readOnly={readOnly} />
-            )}
-
-            {!loading && ngo && view === "campaigns" && (
-              <CampaignsView
-                readOnly={readOnly}
-                campaigns={campaigns}
-                fundedIds={new Set(donations.map((d) => d.campaign_id).filter(Boolean))}
-                onNew={() => {
-                  setEditCampaign(null);
-                  setCampaignOpen(true);
-                }}
-                onEdit={(c) => {
-                  setEditCampaign(c);
-                  setCampaignOpen(true);
-                }}
-                onProof={(c) => setProofCampaign(c)}
-                reload={loadCampaigns}
-              />
             )}
 
           </div>
@@ -1079,153 +1017,6 @@ function PaymentMethodsView({ ngo, onSaved, readOnly }) {
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Donors cannot pay you yet. Connect Stripe or add a wallet to start receiving donations.
         </p>
-      )}
-    </div>
-  );
-}
-
-/* ---------- Campaigns (fundraising goals) ---------- */
-const CAMPAIGN_BADGE = {
-  active: ["Active", "bg-emerald-100 text-emerald-700"],
-  completed: ["Goal reached 🎉", "bg-emerald-600 text-white"],
-  closed: ["Closed", "bg-zinc-200 text-zinc-700"],
-};
-
-function CampaignsView({ campaigns, fundedIds = new Set(), onNew, onEdit, onProof, reload, readOnly }) {
-  const paged = usePaged(campaigns);
-  const [closingId, setClosingId] = useState(null);
-  const [errorMsg, setErrorMsg] = useState("");
-
-  async function closeEarly(c) {
-    if (!window.confirm(`Close "${c.title}" now? It will stop accepting donations.`)) return;
-    setErrorMsg("");
-    setClosingId(c.id);
-    const { error } = await supabase.rpc("close_campaign", { p_campaign: c.id });
-    setClosingId(null);
-    if (error) return setErrorMsg(error.message);
-    reload();
-  }
-
-  // Only campaigns with no donations can be deleted (also enforced in the database).
-  async function remove(c) {
-    if (!window.confirm(`Delete "${c.title}"? This cannot be undone.`)) return;
-    setErrorMsg("");
-    setClosingId(c.id);
-    const { error } = await supabase.rpc("delete_campaign", { p_campaign: c.id });
-    setClosingId(null);
-    if (error) return setErrorMsg(error.message);
-    reload();
-  }
-
-  return (
-    <div className="mt-6 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="max-w-2xl text-sm text-zinc-600">
-          Ask donors for a set amount for one cause. A campaign closes by itself once the goal is
-          raised, and its money can only be spent on that campaign.
-        </p>
-        {!readOnly && (
-          <button
-            onClick={onNew}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            + New campaign
-          </button>
-        )}
-      </div>
-
-      {errorMsg && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {errorMsg}
-        </div>
-      )}
-
-      {campaigns.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center text-sm text-zinc-600">
-          No campaigns yet. Start one to raise a set amount for a cause.
-        </div>
-      ) : (
-        <>
-          <div className="grid gap-3 md:grid-cols-2">
-            {paged.pageItems.map((c) => {
-              const pct = Math.min(100, (Number(c.raised) / Number(c.goal)) * 100);
-              const [label, cls] = CAMPAIGN_BADGE[c.status] || CAMPAIGN_BADGE.active;
-              return (
-                <div key={c.id} className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="font-semibold text-zinc-900">{c.title}</h3>
-                      <p className="text-xs text-zinc-500">
-                        {c.cause} · started {fmtDate(c.created_at)}
-                      </p>
-                    </div>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>
-                      {label}
-                    </span>
-                  </div>
-                  {c.description && (
-                    <p className="mt-2 text-sm text-zinc-600 line-clamp-2">{c.description}</p>
-                  )}
-                  {c.proof_published_at && (
-                    <p className="mt-2 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                      ✅ Spending proof published {fmtDate(c.proof_published_at)}
-                    </p>
-                  )}
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-100">
-                    <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm">
-                      <span className="font-bold text-emerald-600">{money(c.raised)}</span>
-                      <span className="text-zinc-500">
-                        {" "}
-                        of {money(c.goal)} · {c.donor_count} donor{c.donor_count === 1 ? "" : "s"}
-                      </span>
-                    </p>
-                    {c.status !== "active" && fundedIds.has(c.id) && (readOnly ? c.proof_published_at : true) && (
-                      <button
-                        onClick={() => onProof(c)}
-                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
-                      >
-                        {c.proof_published_at ? "📄 View proof" : "📎 Upload spending proof"}
-                      </button>
-                    )}
-                    {!readOnly && (
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => onEdit(c)}
-                          disabled={closingId === c.id}
-                          className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 disabled:opacity-50"
-                        >
-                          ✏️ Edit
-                        </button>
-                        {c.status === "active" && (
-                          <button
-                            onClick={() => closeEarly(c)}
-                            disabled={closingId === c.id}
-                            className="text-xs font-semibold text-zinc-500 hover:text-red-600 disabled:opacity-50"
-                          >
-                            {closingId === c.id ? "…" : "Close early"}
-                          </button>
-                        )}
-                        {!fundedIds.has(c.id) && (
-                          <button
-                            onClick={() => remove(c)}
-                            disabled={closingId === c.id}
-                            className="text-xs font-semibold text-red-600 hover:text-red-800 disabled:opacity-50"
-                          >
-                            🗑 Delete
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <Pagination paged={paged} className="px-0 sm:px-0" />
-        </>
       )}
     </div>
   );
