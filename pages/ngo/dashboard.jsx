@@ -36,12 +36,15 @@ function fmtDate(iso) {
 async function fetchProfiles(reqList) {
   const ids = [...new Set((reqList || []).map((r) => r.beneficiary_id).filter(Boolean))];
   if (ids.length === 0) return {};
-  const { data } = await supabase
-    .from("beneficiary_profiles")
-    .select("*")
-    .in("user_id", ids);
+  const [{ data }, { data: checks }] = await Promise.all([
+    supabase.from("beneficiary_profiles").select("*").in("user_id", ids),
+    supabase.from("beneficiary_id_checks").select("user_id, status").in("user_id", ids),
+  ]);
+  const verified = new Set(
+    (checks || []).filter((c) => c.status === "verified").map((c) => c.user_id)
+  );
   const map = {};
-  for (const p of data || []) map[p.user_id] = p;
+  for (const p of data || []) map[p.user_id] = { ...p, id_verified: verified.has(p.user_id) };
   return map;
 }
 
@@ -693,6 +696,13 @@ function RequestsView({ requests, profiles = {}, reload, readOnly }) {
                 >
                   {REQ_STATUS_LABEL[r.status] || r.status}
                 </span>
+                <span
+                  className={`text-xs font-semibold ${
+                    p?.id_verified ? "text-emerald-700" : "text-amber-700"
+                  }`}
+                >
+                  {p?.id_verified ? "✓ ID check passed" : "ID not verified"}
+                </span>
               </div>
               <div className="mt-0.5 text-xs text-zinc-500">
                 {r.status === "pending"
@@ -729,7 +739,8 @@ function RequestsView({ requests, profiles = {}, reload, readOnly }) {
                 <div className="mt-2 flex flex-col gap-2">
                   <button
                     onClick={() => verify(r)}
-                    disabled={actingId === r.id}
+                    disabled={actingId === r.id || !p?.id_verified}
+                    title={p?.id_verified ? "" : "The beneficiary must verify their ID card first"}
                     className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:enabled:bg-emerald-700 disabled:opacity-60"
                   >
                     {actingId === r.id ? "..." : "Verify"}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import Avatar from "@/components/Avatar";
+import IdVerification from "@/components/IdVerification";
 import RatingModal from "@/components/RatingModal";
 import RequestFundingModal from "@/components/RequestFundingModal";
 import ReviewsModal from "@/components/ReviewsModal";
@@ -65,6 +66,8 @@ export default function BeneficiaryDashboard() {
   const [ratings, setRatings] = useState([]);
   const [userId, setUserId] = useState(null);
   const [name, setName] = useState("");
+  const [idNumber, setIdNumber] = useState("");
+  const [idCheck, setIdCheck] = useState(null);
   const [modalNgo, setModalNgo] = useState(null);
   const [ratingNgo, setRatingNgo] = useState(null);
   const [reviewsNgo, setReviewsNgo] = useState(null);
@@ -83,7 +86,7 @@ export default function BeneficiaryDashboard() {
       // Gate: a beneficiary must complete their profile before the dashboard.
       const { data: profile } = await supabase
         .from("beneficiary_profiles")
-        .select("user_id")
+        .select("user_id, gov_id")
         .eq("user_id", session.user.id)
         .maybeSingle();
       if (!active) return;
@@ -91,7 +94,7 @@ export default function BeneficiaryDashboard() {
         router.replace("/beneficiary/profile");
         return;
       }
-      const [ngoRes, reqRes, ratingRes, userRes] = await Promise.all([
+      const [ngoRes, reqRes, ratingRes, userRes, idRes] = await Promise.all([
         supabase.from("ngos").select("*").eq("status", "approved").order("org_name"),
         supabase
           .from("beneficiary_requests")
@@ -100,10 +103,18 @@ export default function BeneficiaryDashboard() {
           .order("created_at", { ascending: false }),
         supabase.from("ngo_ratings").select("*"),
         supabase.from("users").select("name").eq("id", session.user.id).single(),
+        supabase
+          .from("beneficiary_id_checks")
+          .select("status, reason")
+          .eq("user_id", session.user.id)
+          .maybeSingle(),
       ]);
       if (!active) return;
       if (ngoRes.error) setErrorMsg(ngoRes.error.message);
       if (reqRes.error) setErrorMsg(reqRes.error.message);
+      if (idRes.error) setErrorMsg(idRes.error.message);
+      setIdNumber(profile.gov_id || "");
+      setIdCheck(idRes.data || null);
       setUserId(session.user.id);
       setName(userRes.data?.name || "");
       setNgos(ngoRes.data || []);
@@ -175,8 +186,11 @@ export default function BeneficiaryDashboard() {
   const submittedThisMonth = requests.find(
     (r) => new Date(r.created_at) >= startOfMonth
   );
-  const canRequest = !activeRequest && !submittedThisMonth;
-  const lockReason = activeRequest
+  const idVerified = idCheck?.status === "verified";
+  const canRequest = idVerified && !activeRequest && !submittedThisMonth;
+  const lockReason = !idVerified
+    ? "Verify your ID card first to request money."
+    : activeRequest
     ? "You have an active request — wait for it to complete."
     : submittedThisMonth
     ? "You've already submitted a request this month."
@@ -233,6 +247,19 @@ export default function BeneficiaryDashboard() {
           )}
 
           {loading && <DashboardSkeleton />}
+
+          {!loading &&
+            (idVerified ? (
+              <p role="status" className="mt-3 text-sm font-semibold text-emerald-700">
+                ✓ ID Verified
+              </p>
+            ) : (
+              <IdVerification
+                idNumber={idNumber}
+                lastReason={idCheck?.reason}
+                onVerified={() => setIdCheck({ status: "verified" })}
+              />
+            ))}
 
           {!loading && activeRequest && (
             <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5">
@@ -319,7 +346,7 @@ export default function BeneficiaryDashboard() {
                               title={lockReason || ""}
                               className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:enabled:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
                             >
-                              {canRequest ? "Request Funding" : "1/month limit"}
+                              {canRequest ? "Request Funding" : idVerified ? "1/month limit" : "Verify ID first"}
                             </button>
                             <button
                               onClick={() => setRatingNgo(ngo)}

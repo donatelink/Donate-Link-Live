@@ -6,6 +6,12 @@ import supabase from "@/utils/supabase";
 const inputCls =
   "mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-black focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200";
 
+// 4210112345671 -> 42101-1234567-1
+function formatCnic(value) {
+  const d = value.replace(/\D/g, "").slice(0, 13);
+  return [d.slice(0, 5), d.slice(5, 12), d.slice(12)].filter(Boolean).join("-");
+}
+
 export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save & Continue" }) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -20,6 +26,7 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
     address: "",
     family_members: "",
   });
+  const [idVerified, setIdVerified] = useState(false);
   const [saving, setSaving] = useState(false);
   const [okMsg, setOkMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -34,12 +41,21 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
         if (active) setLoading(false);
         return;
       }
-      const { data: profile } = await supabase
-        .from("beneficiary_profiles")
-        .select("*")
-        .eq("user_id", session.user.id)
-        .maybeSingle();
+      const [{ data: profile }, { data: idCheck }] = await Promise.all([
+        supabase
+          .from("beneficiary_profiles")
+          .select("*")
+          .eq("user_id", session.user.id)
+          .maybeSingle(),
+        supabase
+          .from("beneficiary_id_checks")
+          .select("status")
+          .eq("user_id", session.user.id)
+          .maybeSingle(),
+      ]);
       if (!active) return;
+
+      setIdVerified(idCheck?.status === "verified");
 
       setUserId(session.user.id);
 
@@ -77,6 +93,11 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
     const fam = parseInt(form.family_members, 10);
     if (!Number.isFinite(fam) || fam < 1) {
       setErrorMsg("Total family members must be at least 1.");
+      return;
+    }
+
+    if (form.gov_id.replace(/\D/g, "").length !== 13) {
+      setErrorMsg("The CNIC number must have 13 digits.");
       return;
     }
 
@@ -186,16 +207,18 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="gov_id" className="block text-sm font-medium text-zinc-700">
-            Government Issued ID
+            CNIC Number{idVerified && <span className="text-emerald-700"> (verified)</span>}
           </label>
           <input
             id="gov_id"
             type="text"
+            inputMode="numeric"
             required
             value={form.gov_id}
-            onChange={(e) => update("gov_id", e.target.value)}
-            className={inputCls}
-            placeholder="National ID / CNIC / Passport no."
+            onChange={(e) => update("gov_id", formatCnic(e.target.value))}
+            disabled={idVerified}
+            className={`${inputCls} disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500`}
+            placeholder="42101-1234567-1"
           />
         </div>
         <div>
