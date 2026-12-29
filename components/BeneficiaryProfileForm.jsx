@@ -85,6 +85,9 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  const cnicDigits = form.gov_id.replace(/\D/g, "").length;
+  const cnicShort = cnicDigits > 0 && cnicDigits !== 13;
+
   async function handleSubmit(e) {
     e.preventDefault();
     setOkMsg("");
@@ -96,8 +99,9 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
       return;
     }
 
-    if (form.gov_id.replace(/\D/g, "").length !== 13) {
+    if (cnicDigits !== 13) {
       setErrorMsg("The CNIC number must have 13 digits.");
+      document.getElementById("gov_id")?.focus();
       return;
     }
 
@@ -217,9 +221,18 @@ export default function BeneficiaryProfileForm({ redirectTo, submitLabel = "Save
             value={form.gov_id}
             onChange={(e) => update("gov_id", formatCnic(e.target.value))}
             disabled={idVerified}
-            className={`${inputCls} disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500`}
+            className={`${inputCls} disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500 ${
+              cnicShort ? "border-red-400" : ""
+            }`}
             placeholder="42101-1234567-1"
+            aria-invalid={cnicShort}
+            aria-describedby="gov_id_help"
           />
+          <p id="gov_id_help" className={`mt-1 text-xs ${cnicShort ? "text-red-600" : "text-zinc-500"}`}>
+            {cnicShort
+              ? `CNIC must have 13 digits. You entered ${cnicDigits}.`
+              : "13 digits, the same as on your ID card."}
+          </p>
         </div>
         <div>
           <label htmlFor="family_members" className="block text-sm font-medium text-zinc-700">
