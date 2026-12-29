@@ -4,12 +4,12 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import supabase from "@/utils/supabase";
 
-const STAGES = [
-  { num: 1, emoji: "⏳", title: "Pending", desc: "Request submitted, awaiting NGO" },
-  { num: 2, emoji: "✅", title: "Confirmed", desc: "NGO confirmed your request" },
-  { num: 3, emoji: "📋", title: "Allocated", desc: "Funds set aside for you" },
-  { num: 4, emoji: "💸", title: "Transferred", desc: "Funds transferred to you" },
-  { num: 5, emoji: "🌟", title: "Completed", desc: "Funding complete" },
+const STEPS = [
+  { num: 1, emoji: "📨", title: "Request sent", desc: "The NGO will review your request" },
+  { num: 2, emoji: "✅", title: "Verified", desc: "The NGO approved your request" },
+  { num: 3, emoji: "⏳", title: "Waiting for a donation", desc: "The NGO will pay you from a donation" },
+  { num: 4, emoji: "💸", title: "Money received", desc: "The NGO sent you the full amount" },
+  { num: 5, emoji: "🌟", title: "Completed", desc: "Your request is complete" },
 ];
 
 function isPdf(url) {
@@ -75,9 +75,18 @@ export default function TrackRequest() {
     };
   }, [id]);
 
-  const currentStage = request?.stage || 0;
   const rejected = request?.status === "rejected";
   const pending = request?.status === "pending";
+  // The request follows the donations that pay for it.
+  const currentStep = !request
+    ? 0
+    : pending
+    ? 1
+    : request.stage >= 5
+    ? 5
+    : request.stage >= 4 || request.status === "funded"
+    ? 4
+    : 3;
 
   return (
     <>
@@ -171,22 +180,21 @@ export default function TrackRequest() {
 
               {!rejected && (
                 <div className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6">
-                  <h2 className="text-base font-semibold text-zinc-900">Lifecycle & Proof</h2>
+                  <h2 className="text-base font-semibold text-zinc-900">Your request, step by step</h2>
                   <p className="text-xs text-zinc-500">
-                    Follow your request through all 5 stages with proof of every step.
+                    This updates by itself when the NGO pays you from a donation.
                   </p>
 
                   {pending && (
                     <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                      Awaiting NGO verification. Once verified, the NGO will start advancing the
-                      stages and contact you.
+                      Waiting for the NGO to review your request.
                     </div>
                   )}
 
                   <ol className="mt-6 space-y-5">
-                    {STAGES.map((s) => {
-                      const reached = !pending && s.num <= currentStage;
-                      const current = !pending && s.num === currentStage;
+                    {STEPS.map((s) => {
+                      const reached = s.num <= currentStep;
+                      const current = s.num === currentStep;
                       const update = updates.find((u) => u.stage === s.num);
                       return (
                         <li key={s.num} className="flex items-start gap-4">
@@ -204,7 +212,7 @@ export default function TrackRequest() {
                                   reached ? "text-zinc-900" : "text-zinc-400"
                                 }`}
                               >
-                                Stage {s.num} — {s.title}
+                                {s.num}. {s.title}
                               </h3>
                               {current && (
                                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">
@@ -230,7 +238,7 @@ export default function TrackRequest() {
                               </div>
                             )}
 
-                            {update && (update.note || update.proof_url) && (
+                            {reached && update && (update.note || update.proof_url) && (
                               <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                                 {update.note && (
                                   <p className="text-sm text-emerald-800">{update.note}</p>
@@ -253,7 +261,7 @@ export default function TrackRequest() {
                                     >
                                       <img
                                         src={update.proof_url}
-                                        alt={`Proof for stage ${s.num}`}
+                                        alt={`Proof for ${s.title}`}
                                         className="mt-2 max-h-56 w-full rounded-lg border border-emerald-200 object-cover"
                                       />
                                     </a>

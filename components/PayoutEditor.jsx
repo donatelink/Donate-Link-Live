@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { validateContacts } from "@/components/ContactNumbers";
 import supabase from "@/utils/supabase";
 
 const inputClass =
@@ -35,7 +36,13 @@ export function openRequests(requests, byRequest) {
 }
 
 export function emptyRow() {
-  return { requestId: "", amount: "", file: null };
+  return { requestId: "", amount: "", contact: "", file: null };
+}
+
+// "+92 3001234567" from the profile -> "923001234567", or "" if it can't be used.
+function profileContact(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return validateContacts([digits]) ? "" : digits;
 }
 
 // Checks rows against what is left of the donation and what each person needs.
@@ -47,6 +54,9 @@ export function validateRows(rows, left, options) {
     if (!r.requestId) return "Choose a beneficiary for every row.";
     if (!(Number(r.amount) > 0)) return "Enter an amount for every beneficiary.";
     if (!r.file) return "Attach the transfer receipt for every beneficiary.";
+    if (!r.contact) return "Enter a contact number for every beneficiary.";
+    const badContact = validateContacts([r.contact]);
+    if (badContact) return badContact;
     perRequest[r.requestId] = (perRequest[r.requestId] || 0) + Number(r.amount);
   }
   if (round2(total) > left) return `Only ${money(left)} of this donation is left to give.`;
@@ -71,6 +81,7 @@ export async function savePayouts(donation, rows) {
       beneficiary_request_id: r.requestId,
       ngo_id: donation.ngo_id,
       amount: Number(r.amount),
+      contact: r.contact,
       receipt_url: supabase.storage.from("proofs").getPublicUrl(path).data.publicUrl,
     });
   }
@@ -91,7 +102,11 @@ export function PayoutRows({ rows, setRows, options, left }) {
     const req = options.find((o) => o.id === requestId);
     const others = round2(rows.reduce((s, r, j) => (j === i ? s : s + Number(r.amount || 0)), 0));
     const suggest = req ? Math.min(req.needs, round2(left - others)) : "";
-    update(i, { requestId, amount: suggest > 0 ? String(suggest) : "" });
+    update(i, {
+      requestId,
+      amount: suggest > 0 ? String(suggest) : "",
+      contact: profileContact(req?.phone),
+    });
   }
 
   return (
@@ -143,8 +158,28 @@ export function PayoutRows({ rows, setRows, options, left }) {
               {r.file ? `📎 ${r.file.name}` : "📤 Transfer receipt *"}
             </label>
           </div>
+          <input
+            type="tel"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={14}
+            value={r.contact}
+            onChange={(e) => update(i, { contact: e.target.value.replace(/\D/g, "").slice(0, 14) })}
+            placeholder="Contact number * (03001234567)"
+            aria-label="Beneficiary contact number"
+            className={`${inputClass} mt-2`}
+          />
+          {r.contact && validateContacts([r.contact]) && (
+            <p className="mt-1 text-xs text-red-600">{r.contact.length} digits — must be 11, 12 or 14.</p>
+          )}
         </div>
       ))}
+
+      {rows.length > 0 && (
+        <p className="text-xs text-zinc-500">
+          The donor will see each contact number. Ask the beneficiary before sharing it.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button

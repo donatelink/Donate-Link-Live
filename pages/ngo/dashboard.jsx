@@ -9,6 +9,7 @@ import Pagination, { usePaged } from "@/components/Pagination";
 import PaymentCards from "@/components/PaymentCards";
 import supabase from "@/utils/supabase";
 import { AmountText, fmtUsd, isFailed } from "@/utils/amount";
+import { requestStatus } from "@/utils/requestStatus";
 
 const STAGE_LABELS = ["Pending", "Confirmed", "Allocated", "Transferred", "Completed"];
 
@@ -57,7 +58,8 @@ function money(n) {
 function PayoutLine({ r, isBen, totals, leftToGive, onAssign, readOnly }) {
   if (isBen) {
     const got = totals.byRequest[r.id] || 0;
-    if (got <= 0) return null;
+    // While it is partly paid, the status badge already says this.
+    if (got <= 0 || r.status === "verified") return null;
     return (
       <p className="mt-1.5 text-xs font-medium text-blue-700">
         Received {money(got)} of {money(r.amount)}
@@ -252,7 +254,11 @@ export default function NgoDashboard({ adminNgoId = null }) {
   const completed = donations.filter((d) => d.stage === 5).length;
   const pendingReqCount = requests.filter((r) => r.status === "pending").length;
   const totals = payoutTotals(payouts);
-  const payoutOptions = openRequests(requests, totals.byRequest);
+  const payoutOptions = openRequests(requests, totals.byRequest).map((r) => ({
+    ...r,
+    phone: profiles[r.beneficiary_id]?.phone,
+  }));
+  const advancePayouts = payouts.filter((p) => p.donation_id === advanceRec?.id);
   const leftToGive = (d) =>
     d ? Math.max(0, Math.round((assignable(d) - (totals.byDonation[d.id] || 0)) * 100) / 100) : 0;
 
@@ -270,6 +276,7 @@ export default function NgoDashboard({ adminNgoId = null }) {
         kind={advanceKind}
         payoutOptions={payoutOptions}
         payoutLeft={advanceKind === "donation" ? leftToGive(advanceRec) : 0}
+        payoutsHaveContacts={advancePayouts.length > 0 && advancePayouts.every((p) => p.contact)}
         onClose={() => setAdvanceRec(null)}
         onAdvanced={reloadAll}
       />
@@ -488,8 +495,8 @@ function DonationsView({
   return (
     <>
       <p className="mt-1 text-sm text-zinc-600">
-        Manage donations to <span className="font-semibold">{ngo.org_name}</span> and payouts to
-        verified beneficiaries — all on the same 5-stage flow.
+        Move each donation to <span className="font-semibold">{ngo.org_name}</span> through the 5
+        stages. At Stage 4, choose the beneficiary who gets the money.
       </p>
 
       <h2 className="mb-3 mt-6 text-base font-semibold text-zinc-900">Total raised</h2>
@@ -535,14 +542,13 @@ function DonationsView({
         <div className="border-b border-zinc-200 px-4 py-3 sm:px-5 sm:py-4">
           <h2 className="text-base font-semibold text-zinc-900">Donations & Payouts</h2>
           <p className="text-xs text-zinc-500">
-            Donor donations and verified beneficiary payouts. Advance each through the 5 stages.
+            Beneficiary requests update by themselves when you pay them from a donation.
           </p>
         </div>
 
         {rows.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-zinc-500">
-            Nothing here yet. Share your donation link, or verify a beneficiary request to start
-            a payout.
+            Nothing here yet. Share your donation link to get your first donation.
           </div>
         ) : (
 <>
@@ -570,7 +576,13 @@ function DonationsView({
                         {personEmail} · {subtype} · {fmtDate(r.created_at)}
                       </div>
                       <div className="mt-2">
-                        <StageBadge stage={r.stage} />
+                        {isBen ? (
+                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
+                            {requestStatus(r, totals.byRequest[r.id])}
+                          </span>
+                        ) : (
+                          <StageBadge stage={r.stage} />
+                        )}
                       </div>
                       <PayoutLine r={r} isBen={isBen} totals={totals} leftToGive={leftToGive} onAssign={onAssign} readOnly={readOnly} />
                     </div>
@@ -580,13 +592,18 @@ function DonationsView({
                       ) : (
                         <AmountText donation={r} className="font-bold text-zinc-900" align="right" />
                       )}
-                      {!isBen && unpaidLabel(r) ? (
+                      {isBen ? null : unpaidLabel(r) ? (
                         <span className="mt-2 inline-block text-xs font-semibold text-amber-600">
                           {unpaidLabel(r)}
                         </span>
                       ) : r.stage < 5 && readOnly ? (
                         <span className="mt-2 inline-block text-xs font-semibold text-zinc-500">
                           Next: {STAGE_LABELS[r.stage]}
+                        </span>
+                      ) : r.stage === 4 && totals.byDonation[r.id] > 0 && leftToGive(r) > 0 ? (
+                        // The database refuses Stage 5 until all of it is given.
+                        <span className="mt-2 inline-block text-xs font-semibold text-amber-600">
+                          Give the remaining {money(leftToGive(r))} first
                         </span>
                       ) : r.stage < 5 ? (
                         <button
@@ -759,12 +776,12 @@ function RequestsView({ requests, profiles = {}, reload, readOnly }) {
               )}
               {r.status === "verified" && (
                 <p className="mt-2 text-xs font-semibold text-emerald-600">
-                  Now in Donations tab — advance stages to fund
+                  Waiting for a donation — choose them at Stage 4
                 </p>
               )}
               {r.status === "funded" && (
                 <p className="mt-2 text-xs font-semibold text-emerald-600">
-                  ✓ Funded · Stage {r.stage}/5
+                  ✓ {requestStatus(r)}
                 </p>
               )}
             </div>

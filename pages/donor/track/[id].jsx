@@ -73,6 +73,15 @@ function PeopleHelped({ donation, payouts }) {
               >
                 Transfer receipt · {fmtDate(p.created_at)}
               </a>
+              {p.contact && (
+                <p className="mt-1 text-xs text-zinc-600">
+                  📞{" "}
+                  <a href={`tel:${p.contact}`} className="font-semibold text-emerald-700 underline">
+                    {p.contact}
+                  </a>{" "}
+                  · {p.contact_from_profile ? "From the beneficiary’s profile" : "Number entered by the NGO"}
+                </p>
+              )}
             </div>
             <p className="font-bold text-emerald-600">{money(p.amount)}</p>
           </li>
@@ -130,7 +139,7 @@ export default function TrackDonation() {
             .order("stage", { ascending: true }),
           supabase
             .from("donation_payouts")
-            .select("id, amount, receipt_url, created_at, request:beneficiary_requests(beneficiary_name, reason)")
+            .select("id, amount, receipt_url, contact, contact_from_profile, created_at, request:beneficiary_requests(beneficiary_name, reason)")
             .eq("donation_id", id)
             .order("created_at", { ascending: true }),
         ];

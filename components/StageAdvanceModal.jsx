@@ -40,6 +40,7 @@ export default function StageAdvanceModal({
   kind = "donation",
   payoutOptions = [],
   payoutLeft = 0,
+  payoutsHaveContacts = false,
   onClose,
   onAdvanced,
 }) {
@@ -97,8 +98,11 @@ export default function StageAdvanceModal({
   const givesToBeneficiaries = !isBeneficiary && nextStage === 4 && rows.length > 0;
   const proofRequired = (nextStage === 4 || nextStage === 5) && !givesToBeneficiaries;
 
-  // Proof sent to a donor must say how to reach the beneficiary.
-  const contactsRequired = !isBeneficiary && (nextStage === 4 || nextStage === 5);
+  // Proof sent to a donor must say how to reach the beneficiary. When the money
+  // is given to named beneficiaries, each of them has their own number instead.
+  const contactsRequired =
+    !isBeneficiary &&
+    ((nextStage === 4 && !givesToBeneficiaries) || (nextStage === 5 && !payoutsHaveContacts));
 
   async function handleSave() {
     setErrorMsg("");
