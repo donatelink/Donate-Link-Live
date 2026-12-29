@@ -43,6 +43,9 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [applied, setApplied] = useState(false);
+  const [checkEmail, setCheckEmail] = useState(false);
+  const [resendMsg, setResendMsg] = useState("");
+  const [resending, setResending] = useState(false);
 
   const isNgo = form.role === "ngo";
 
@@ -104,6 +107,7 @@ export default function Register() {
       password: form.password,
       options: {
         data: { name: fullName, role: form.role },
+        emailRedirectTo: `${window.location.origin}/auth/login`,
       },
     });
 
@@ -113,10 +117,16 @@ export default function Register() {
       return;
     }
 
+    // Supabase gives no error for an email that is already registered; it
+    // returns a user without any sign-in identity instead.
+    if (!data.session && data.user?.identities?.length === 0) {
+      setErrorMsg("This email already has an account. Please log in.");
+      setLoading(false);
+      return;
+    }
+
     if (!data.session) {
-      setErrorMsg(
-        "Account created — please check your email to confirm before signing in."
-      );
+      setCheckEmail(true);
       setLoading(false);
       return;
     }
@@ -127,6 +137,18 @@ export default function Register() {
       return;
     }
     router.push(destForRole(form.role));
+  }
+
+  async function handleResend() {
+    setResending(true);
+    setResendMsg("");
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: form.email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/login` },
+    });
+    setResendMsg(error ? error.message : "We sent the email again.");
+    setResending(false);
   }
 
   return (
@@ -147,7 +169,37 @@ export default function Register() {
       </Link>
 
       <div className="mt-6">
-        {applied ? (
+        {checkEmail ? (
+          <div role="status">
+            <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
+              Check your email
+            </h1>
+            <p className="mt-3 text-sm text-zinc-600">
+              We sent a link to{" "}
+              <span className="break-all font-semibold text-zinc-900">{form.email}</span>. Click it
+              to verify your email and open your account.
+            </p>
+            <p className="mt-3 text-sm text-zinc-600">
+              Can&apos;t find it? Look in your spam folder, or{" "}
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending}
+                className="font-bold text-emerald-700 underline underline-offset-4 hover:text-emerald-800 disabled:opacity-60"
+              >
+                {resending ? "sending..." : "send it again"}
+              </button>
+              .
+            </p>
+            {resendMsg && <p className="mt-3 text-sm font-medium text-zinc-900">{resendMsg}</p>}
+            <Link
+              href="/auth/login"
+              className="mt-8 inline-block w-full rounded-full bg-emerald-600 px-6 py-3.5 text-center text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              Go to log in
+            </Link>
+          </div>
+        ) : applied ? (
           <div>
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-3xl">
               ✅

@@ -22,13 +22,20 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [okMsg, setOkMsg] = useState("");
 
   // If we got here via an OAuth callback, Supabase will already have set the
   // session — route to the right dashboard.
   useEffect(() => {
     let active = true;
+    // An old or already used email link comes back with the error in the URL.
+    const linkFailed = window.location.hash.includes("error");
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
+      if (!session && active && linkFailed) {
+        setErrorMsg("This email link has expired or was already used. Log in to get a new one.");
+      }
       if (!session || !active) return;
 
       // A Google sign-up stashes the chosen role (OAuth carries none, so the
@@ -63,12 +70,16 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault();
     setErrorMsg("");
+    setOkMsg("");
+    setNeedsConfirm(false);
     setLoading(true);
 
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      setErrorMsg(error.message);
+      const unconfirmed = error.code === "email_not_confirmed";
+      setNeedsConfirm(unconfirmed);
+      setErrorMsg(unconfirmed ? "Please verify your email first." : error.message);
       setLoading(false);
       return;
     }
@@ -80,6 +91,21 @@ export default function Login() {
       .single();
 
     router.push(destForRole(profile?.role));
+  }
+
+  async function handleResend() {
+    setNeedsConfirm(false);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/login` },
+    });
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setErrorMsg("");
+    setOkMsg("We sent you a new link. Please check your email.");
   }
 
   return (
@@ -111,6 +137,19 @@ export default function Login() {
         {errorMsg && (
           <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {errorMsg}
+            {needsConfirm && (
+              <>
+                {" "}
+                <button type="button" onClick={handleResend} className="font-bold underline underline-offset-4">
+                  Send the link again
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {okMsg && (
+          <div role="status" className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            {okMsg}
           </div>
         )}
 
